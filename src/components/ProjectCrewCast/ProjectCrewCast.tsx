@@ -27,6 +27,7 @@ import {
   subscribePositions,
   unlinkPerson,
   setProjectEditor,
+  setEditorOnAccept,
   updatePerson,
   updatePosition
 } from '../../services/projectCrewCastService';
@@ -559,8 +560,10 @@ const InviteDialog: React.FC<{
   person: ProjectPerson;
   ownerUid: string;
   onSend: (options: InviteOptions, emailForPlaceholder?: string) => Promise<InviteResult>;
+  // Owner only: make them an editor when they accept.
+  editorChoice?: { initial: boolean; onSet: (editor: boolean) => Promise<void> };
   onClose: () => void;
-}> = ({ person, ownerUid, onSend, onClose }) => {
+}> = ({ person, ownerUid, onSend, onClose, editorChoice }) => {
   const { t } = useTranslation();
   const knownUid = person.invitedUid || person.candidateUid || person.matchedUid || '';
   const [accountUid, setAccountUid] = useState(knownUid);
@@ -574,6 +577,7 @@ const InviteDialog: React.FC<{
   const [viaApp, setViaApp] = useState(true);
   const [viaEmail, setViaEmail] = useState(!knownUid || (resending && !!person.lastInviteEmailAt));
   const [message, setMessage] = useState('');
+  const [asEditor, setAsEditor] = useState(!!editorChoice?.initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState('');
@@ -607,6 +611,9 @@ const InviteDialog: React.FC<{
         { uid: accountUid || undefined, app, email: sendEmail, message: message.trim() || undefined },
         hasAccount ? undefined : email.trim()
       );
+      if (editorChoice && res.status !== 'not_sent' && asEditor !== editorChoice.initial) {
+        await editorChoice.onSet(asEditor);
+      }
       const emailNote = res.email === 'sent' ? 'emailSent' : res.email === 'throttled' ? 'emailThrottled'
         : res.email === 'failed' ? 'emailFailed' : '';
       if (res.status === 'not_sent') {
@@ -717,6 +724,14 @@ const InviteDialog: React.FC<{
               <span>{t(hasAccount ? 'projectCrew.inviteDialog.viaEmailAccount' : 'projectCrew.inviteDialog.viaEmailAddress')}</span>
             </label>
           </fieldset>
+          {editorChoice && (
+            <label className="flex items-start gap-2 text-sm text-gray-900">
+              <input type="checkbox" className="mt-0.5" checked={asEditor} onChange={e => setAsEditor(e.target.checked)} />
+              <span>{t('projectCrew.inviteDialog.asEditor')}
+                <span className="block text-xs text-gray-500">{t('projectCrew.editorOnAcceptHint')}</span>
+              </span>
+            </label>
+          )}
           <label className={labelClass}>{t('projectCrew.inviteDialog.message')}
             <textarea className="mt-1 w-full border rounded px-3 py-2 text-gray-900 bg-white" rows={2} maxLength={500}
               value={message} onChange={e => setMessage(e.target.value)} placeholder={t('projectCrew.inviteDialog.messagePlaceholder')} />
@@ -938,6 +953,14 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
               className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">{t('projectCrew.actions.withdraw')}</button>
           </>
         )}
+        {state !== 'linked' && isOwner && (
+          <button type="button" aria-pressed={!!person.editorOnAccept}
+            onClick={() => run(() => setEditorOnAccept(project.id, person.id, !person.editorOnAccept), 'projectCrew.errors.saveFailed')}
+            className={`px-2.5 py-1 text-xs rounded border ${person.editorOnAccept ? 'border-violet-300 bg-violet-50 text-violet-800' : 'border-gray-300 text-gray-700 hover:bg-gray-50'}`}
+            title={t('projectCrew.editorOnAcceptHint')}>
+            {t(person.editorOnAccept ? 'projectCrew.actions.editorOnAcceptOn' : 'projectCrew.actions.editorOnAccept')}
+          </button>
+        )}
         {state === 'linked' && isOwner && !isProjectOwner && (
           <button type="button" aria-pressed={isEditor}
             onClick={() => run(() => setProjectEditor(project.id, person.linkedUid as string, !isEditor), 'projectCrew.errors.saveFailed', onAccessChanged)}
@@ -1020,6 +1043,9 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
               {t(position.assigneeUid === project.owner_uid ? 'projectCrew.role.owner' : 'projectCrew.role.editor')}
             </span>
           )}
+          {person?.editorOnAccept && state !== 'linked' && (
+            <span className="text-xs px-2 py-0.5 rounded bg-violet-50 text-violet-800">{t('projectCrew.role.editorOnAccept')}</span>
+          )}
           <StatePill state={state} matched={!!person?.matchedUid} member={!!person?.candidateUid} byEmail={!!person?.invitedEmail && !person?.invitedUid} />
           {canManage && state === 'open' && (
             <button type="button" onClick={() => setMode({ type: 'editPosition', id: position.id, assign: true })}
@@ -1054,6 +1080,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
         {person && mode.type === 'invite' && mode.id === person.id && mode.at === position.id && (
           <div className="mt-2">
             <InviteDialog person={person} ownerUid={uid} onSend={(options, email) => sendInvite(person, options, email)}
+              editorChoice={isOwner ? { initial: !!person.editorOnAccept, onSet: v => setEditorOnAccept(project.id, person.id, v) } : undefined}
               onClose={() => setMode({ type: 'none' })} />
           </div>
         )}
@@ -1178,6 +1205,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
                     {mode.type === 'invite' && mode.id === person.id && mode.at === 'unassigned' && (
                       <div className="mt-2">
                         <InviteDialog person={person} ownerUid={uid} onSend={(options, email) => sendInvite(person, options, email)}
+              editorChoice={isOwner ? { initial: !!person.editorOnAccept, onSet: v => setEditorOnAccept(project.id, person.id, v) } : undefined}
                           onClose={() => setMode({ type: 'none' })} />
                       </div>
                     )}

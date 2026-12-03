@@ -127,6 +127,7 @@ commit push.
 ### Crew/collaboration TO-DO (handoff — pick up here)
 Status 2026-12-03: crew & cast, invites (app + email), editors, project-linked workspaces are live in production. Francisco is sending real email invites now.
 Open items, in rough priority:
+0. DONE 2026-12-03 — "editor on accept": owner can mark an invitee/placeholder "Editor when they join" (row toggle + checkbox in the invite dialog; "Editor on join" tag). `setProjectEditor` takes `personId` for not-yet-accepted people → server-only `people.editorOnAccept`; `respondToProjectInvite` adds them to `editorIds` on accept. Deployed (functions + dev + production push). Rules test confirms clients can't set the flag.
 1. **Verify in production with real data** (Claude can't sign in): email invite → recipient signs up with that address → invite appears in app → Accept → becomes crew; editor grant; Add project workspace with "Everyone on the crew" adds members within seconds. Check function logs (`inviteProjectPerson`, `onAuthUserCreatedMatchProjectPeople`, `onWorkspaceProjectAccessWritten`) via the ADC log reader pattern (google-auth-library + logging.googleapis.com entries:list) if something looks off.
 2. **Email deliverability**: invites go via Gmail SMTP as iam@myfilmjobs.com; check whether they land in spam. If so consider SPF/DKIM/DMARC for myfilmjobs.com or a transactional provider.
 3. **Old projects' public credits** only gain "Pending confirmation" entries on their next position/person change (no backfill run). Optional: one-off script calling syncProjectCrew per project.

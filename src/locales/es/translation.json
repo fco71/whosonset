@@ -2319,7 +2319,9 @@
       "resend": "Reenviar",
       "editContact": "Editar datos de contacto de {{name}}",
       "makeEditor": "Hacer editor",
-      "removeEditor": "Editor ✓"
+      "removeEditor": "Editor ✓",
+      "editorOnAccept": "Editor al unirse",
+      "editorOnAcceptOn": "Editor al unirse ✓"
     },
     "empty": {
       "crew": "Aún no hay cargos de equipo.",
@@ -2428,12 +2430,15 @@
       "howApp": "a su cuenta",
       "howEmail": "por correo",
       "lastEmailed": "Último correo: {{date}}.",
-      "resendHint": "Elige de nuevo cómo enviarla; reenviar en la app manda una nueva notificación, y el correo sale como máximo una vez cada 12 horas."
+      "resendHint": "Elige de nuevo cómo enviarla; reenviar en la app manda una nueva notificación, y el correo sale como máximo una vez cada 12 horas.",
+      "asEditor": "Hacerle editor cuando acepte"
     },
     "role": {
       "editor": "Editor",
-      "owner": "Dueño"
+      "owner": "Dueño",
+      "editorOnAccept": "Editor al unirse"
     },
-    "editorHint": "Los editores pueden gestionar el equipo y el reparto, enviar invitaciones y editar los datos del proyecto. Solo tú puedes eliminar el proyecto o cambiar los editores."
+    "editorHint": "Los editores pueden gestionar el equipo y el reparto, enviar invitaciones y editar los datos del proyecto. Solo tú puedes eliminar el proyecto o cambiar los editores.",
+    "editorOnAcceptHint": "Se convierte en editor automáticamente al aceptar tu invitación: podrá gestionar el equipo y el reparto y editar los datos del proyecto."
   }
 }

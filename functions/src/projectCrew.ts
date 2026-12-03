@@ -376,6 +376,7 @@ export const respondToProjectInvite = onCall({ region: REGION }, async (request)
   const personRef = project.ref.collection("people").doc(personId);
   const inviteRef = db().collection("projectInvites").doc(inviteDocId(projectId, personId));
 
+  let promoteToEditor = false;
   await db().runTransaction(async (tx) => {
     const [inviteSnap, personSnap] = await Promise.all([tx.get(inviteRef), tx.get(personRef)]);
     const invite = inviteSnap.data() || {};
@@ -386,12 +387,14 @@ export const respondToProjectInvite = onCall({ region: REGION }, async (request)
     if (!personSnap.exists || person.linkState !== "invited" || person.invitedUid !== callerId) {
       throw new HttpsError("failed-precondition", "This invite was withdrawn.");
     }
+    promoteToEditor = accept && person.editorOnAccept === true;
     if (accept) {
       tx.update(personRef, {
         linkState: "linked",
         linkedUid: callerId,
         linkedAt: now(),
         invitedUid: del(),
+        editorOnAccept: del(),
         updatedAt: now()
       });
     } else {
@@ -405,6 +408,11 @@ export const respondToProjectInvite = onCall({ region: REGION }, async (request)
     }
     tx.update(inviteRef, { status: accept ? "accepted" : "declined", respondedAt: now() });
   });
+
+  // The owner pre-marked this person as an editor: grant it now that they've accepted.
+  if (promoteToEditor) {
+    await project.ref.update({ editorIds: admin.firestore.FieldValue.arrayUnion(callerId), lastUpdated: now() });
+  }
 
   const ownerId = str(project.data.owner_uid);
   const name = await displayNameFor(callerId, "A crew member");
@@ -512,12 +520,24 @@ export const setProjectEditor = onCall({ region: REGION }, async (request) => {
   const projectId = str(request.data?.projectId);
   const targetUid = str(request.data?.uid);
   const makeEditor = request.data?.editor === true;
-  if (!projectId || !targetUid || projectId.includes("/")) {
+  const personId = str(request.data?.personId);
+  if (!projectId || (!targetUid && !personId) || projectId.includes("/") || personId.includes("/")) {
     throw new HttpsError("invalid-argument", "A project and a crew member are required.");
   }
   const project = await loadProject(projectId);
   if (project.data.owner_uid !== callerId) {
     throw new HttpsError("permission-denied", "Only the project owner can choose editors.");
+  }
+  // Not accepted yet: remember the choice on the person; applied when they accept.
+  if (!targetUid) {
+    const personRef = project.ref.collection("people").doc(personId);
+    const personSnap = await personRef.get();
+    if (!personSnap.exists) throw new HttpsError("not-found", "That person was removed.");
+    if (personSnap.data()?.linkState === "linked") {
+      throw new HttpsError("failed-precondition", "They already accepted; use Make editor on their row.");
+    }
+    await personRef.update({ editorOnAccept: makeEditor ? true : del(), updatedAt: now() });
+    return { status: makeEditor ? "editor_on_accept" : "removed" };
   }
   if (targetUid === callerId) return { status: "owner" };
   const crew = Array.isArray(project.data.crewMemberIds) ? project.data.crewMemberIds : [];

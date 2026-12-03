@@ -721,6 +721,8 @@ describe('project crew and cast (people / positions / invites)', () => {
     // The owner may note which account a placeholder is, without linking or inviting.
     await assertSucceeds(updateDoc(doc(owner, 'Projects', 'film', 'people', 'p-placeholder'), { candidateUid: 'member-9' }));
     await assertFails(updateDoc(doc(owner, 'Projects', 'film', 'people', 'p-placeholder'), { invitedEmail: 'x@example.com' }));
+    // Editor-on-accept is set only by the setProjectEditor callable.
+    await assertFails(updateDoc(doc(owner, 'Projects', 'film', 'people', 'p-placeholder'), { editorOnAccept: true }));
     await assertFails(setDoc(doc(fsFor('stranger'), 'Projects', 'film', 'people', 'x'), { name: 'X', linkState: 'unlinked' }));
   });
 

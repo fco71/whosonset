@@ -36,6 +36,7 @@ export interface ProjectPerson {
   candidateUid?: string | null;
   invitedAt?: { toDate(): Date } | null;
   lastInviteEmailAt?: { toDate(): Date } | null;
+  editorOnAccept?: boolean; // owner pre-marked: becomes editor when they accept (server-written)
 }
 
 export interface ProjectPosition {
@@ -113,12 +114,17 @@ const unlinkCallable = httpsCallable<{ projectId: string; personId: string }, { 
   functions, 'unlinkProjectPerson'
 );
 
-const setEditorCallable = httpsCallable<{ projectId: string; uid: string; editor: boolean }, { status: string }>(
+const setEditorCallable = httpsCallable<{ projectId: string; uid?: string; personId?: string; editor: boolean }, { status: string }>(
   functions, 'setProjectEditor'
 );
 
 export async function setProjectEditor(projectId: string, uid: string, editor: boolean): Promise<void> {
   await setEditorCallable({ projectId, uid, editor });
+}
+
+// For someone who hasn't accepted yet: they become an editor when they accept.
+export async function setEditorOnAccept(projectId: string, personId: string, editor: boolean): Promise<void> {
+  await setEditorCallable({ projectId, personId, editor });
 }
 
 const peopleCol = (projectId: string) => collection(db, 'Projects', projectId, 'people');

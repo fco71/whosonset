@@ -2352,7 +2352,9 @@
       "resend": "Resend",
       "editContact": "Edit contact details for {{name}}",
       "makeEditor": "Make editor",
-      "removeEditor": "Editor ✓"
+      "removeEditor": "Editor ✓",
+      "editorOnAccept": "Editor when they join",
+      "editorOnAcceptOn": "Editor when they join ✓"
     },
     "empty": {
       "crew": "No crew positions yet.",
@@ -2461,12 +2463,15 @@
       "howApp": "to their account",
       "howEmail": "by email",
       "lastEmailed": "Last email: {{date}}.",
-      "resendHint": "Choose again how to send it; an in-app resend sends a new notification, and email goes out at most once every 12 hours."
+      "resendHint": "Choose again how to send it; an in-app resend sends a new notification, and email goes out at most once every 12 hours.",
+      "asEditor": "Make them an editor when they accept"
     },
     "role": {
       "editor": "Editor",
-      "owner": "Owner"
+      "owner": "Owner",
+      "editorOnAccept": "Editor on join"
     },
-    "editorHint": "Editors can manage crew and cast, send invites and edit the project's details. Only you can delete the project or change editors."
+    "editorHint": "Editors can manage crew and cast, send invites and edit the project's details. Only you can delete the project or change editors.",
+    "editorOnAcceptHint": "They become an editor automatically when they accept your invite: they can manage crew and cast and edit the project's details."
   }
 }
