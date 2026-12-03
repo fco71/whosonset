@@ -206,6 +206,7 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
   const manageableProjects = useManageableProjects(currentUser?.uid, showCreateWorkspaceModal || showSettingsModal);
   // Access edits in the settings modal (project-linked workspaces only).
   const [settingsAccess, setSettingsAccess] = useState<ProjectAccessValue | null>(null);
+  const [settingsLinkProjectId, setSettingsLinkProjectId] = useState('');
 
   // Settings state
   const [workspaceSettings, setWorkspaceSettings] = useState(newWorkspaceData.settings);
@@ -941,10 +942,10 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
         updatedAt: new Date()
       };
       await writeWorkspaceMemberships(newWorkspace, members);
-      const invitesApply = !projectLink.projectId || projectLink.access.mode === 'manual';
+      // Individual invites combine with crew/department access (a linked workspace can have both).
       const invitedCount = await createWorkspaceInvitations(
         newWorkspace,
-        invitesApply ? newWorkspaceData.selectedMembers : [],
+        newWorkspaceData.selectedMembers,
         user => newWorkspaceData.selectedMemberRoles[user.id] || 'member'
       );
 
@@ -1025,9 +1026,19 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
     try {
       const accessChanged = !!selectedWorkspace.projectId && !!settingsAccess &&
         JSON.stringify(settingsAccess) !== JSON.stringify(selectedWorkspace.projectAccess || null);
+      // Attaching a project to a workspace that wasn't linked yet.
+      const linkProject = !selectedWorkspace.projectId && settingsLinkProjectId && settingsAccess
+        ? {
+          projectId: settingsLinkProjectId,
+          projectName: manageableProjects.find(p => p.id === settingsLinkProjectId)?.name || '',
+          projectAccess: settingsAccess,
+          type: 'project' as CollaborationWorkspace['type']
+        }
+        : null;
       await updateDoc(doc(db, 'workspaces', selectedWorkspace.id), {
         ...nextDetails,
         ...(accessChanged ? { projectAccess: settingsAccess } : {}),
+        ...(linkProject || {}),
         settings: workspaceSettings,
         updatedAt: serverTimestamp()
       });
@@ -1036,6 +1047,7 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
         ...selectedWorkspace,
         ...nextDetails,
         ...(accessChanged ? { projectAccess: settingsAccess } : {}),
+        ...(linkProject || {}),
         settings: workspaceSettings,
         updatedAt: new Date()
       };
@@ -1070,6 +1082,7 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
           type: workspace.type
         });
         setSettingsAccess(workspace.projectId ? (workspace.projectAccess || { mode: 'manual', departments: [] }) : null);
+        setSettingsLinkProjectId('');
         setShowSettingsModal(true);
       }
     } catch (error) {
@@ -1864,9 +1877,11 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
                     <ProjectAccessFields projectId={projectLink.projectId} value={projectLink.access}
                       onChange={access => setProjectLink(prev => ({ ...prev, access }))} />
                   )}
-                  {(!projectLink.projectId || projectLink.projectId === '__choose' || projectLink.access.mode === 'manual') && (<>
+                  {(<>
                   <div className="form-group">
-                    <label>{t('collaboration.createWorkspaceModal.searchUsers')}</label>
+                    <label>{projectLink.projectId && projectLink.projectId !== '__choose'
+                      ? t('collaboration.projectAccess.alsoInvite')
+                      : t('collaboration.createWorkspaceModal.searchUsers')}</label>
 	                    <UserAutocomplete
 	                      value={newWorkspaceData.selectedMembers}
 	                      onChange={(users: UserAutocompleteOption[]) => setNewWorkspaceData(prev => {
@@ -2112,6 +2127,22 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
                     maxLength={500}
                   />
                 </div>
+                {selectedWorkspace && !selectedWorkspace.projectId && manageableProjects.length > 0 && (
+                  <div className="form-group">
+                    <label>{t('collaboration.projectAccess.linkExisting')}</label>
+                    <select className="form-input" value={settingsLinkProjectId}
+                      onChange={e => {
+                        setSettingsLinkProjectId(e.target.value);
+                        setSettingsAccess(e.target.value ? { mode: 'crew', departments: [] } : null);
+                      }}>
+                      <option value="">{t('collaboration.projectAccess.noProject')}</option>
+                      {manageableProjects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                    {settingsLinkProjectId && settingsAccess && (
+                      <ProjectAccessFields projectId={settingsLinkProjectId} value={settingsAccess} onChange={setSettingsAccess} />
+                    )}
+                  </div>
+                )}
                 {selectedWorkspace?.projectId && settingsAccess && (
                   <>
                     <p style={{ fontSize: 13, opacity: 0.75 }}>{t('collaboration.projectAccess.chip', { name: selectedWorkspace.projectName || t('collaboration.workspaceTypes.project') })}</p>

@@ -571,6 +571,17 @@ export const setProjectEditor = onCall({ region: REGION }, async (request) => {
   return { status: makeEditor ? "editor" : "removed" };
 });
 
+async function deleteCandidates(
+  projectRef: admin.firestore.DocumentReference, field: "personId" | "positionId", value: string
+): Promise<void> {
+  const snap = await projectRef.collection("candidates").where(field, "==", value).get();
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const batch = db().batch();
+    snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
+}
+
 // --- Triggers ----------------------------------------------------------------------------
 
 // Keep positions' denormalized assignee fields and the project's access list in step with
@@ -618,6 +629,9 @@ export const onProjectPersonWritten = onDocumentWritten({
     }
   }
 
+  // A deleted person drops off every shortlist.
+  if (!person) await deleteCandidates(projectRef, "personId", personId);
+
   // A deleted person with an open invite: close it so the invitee's list stays accurate.
   if (!person && before?.data()?.linkState === "invited") {
     await db().collection("projectInvites").doc(inviteDocId(projectId, personId))
@@ -634,6 +648,10 @@ export const onProjectPositionWritten = onDocumentWritten({
 }, async (event) => {
   const { projectId, positionId } = event.params;
   const after = event.data?.after;
+  // A deleted position takes its shortlist with it.
+  if (!after?.exists) {
+    await deleteCandidates(db().collection("Projects").doc(projectId), "positionId", positionId);
+  }
   if (after?.exists) {
     const position = { id: positionId, ...(after.data() || {}) } as PositionLike;
     const assigneeId = str(position.assigneeId);

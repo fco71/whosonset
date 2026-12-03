@@ -788,6 +788,20 @@ describe('project crew and cast (people / positions / invites)', () => {
     await assertFails(updateDoc(doc(fsFor('owner'), 'Projects', 'film'), { editorIds: ['crew1'] }));
   });
 
+  it('keeps the shortlist private to the owner and editors', async () => {
+    await seedProject({ editorIds: ['editor1'], crewMemberIds: ['crew1', 'editor1'] });
+    const cand = { positionId: 'pos-1', personId: 'p-placeholder', note: 'Great audition', order: 1 };
+    await assertSucceeds(setDoc(doc(fsFor('owner'), 'Projects', 'film', 'candidates', 'c1'), cand));
+    await assertSucceeds(getDoc(doc(fsFor('editor1'), 'Projects', 'film', 'candidates', 'c1')));
+    await assertFails(getDoc(doc(fsFor('crew1'), 'Projects', 'film', 'candidates', 'c1')));
+    await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), 'Projects', 'film', 'candidates', 'c1')));
+    await assertFails(setDoc(doc(fsFor('crew1'), 'Projects', 'film', 'candidates', 'c2'), cand));
+    await assertFails(setDoc(doc(fsFor('owner'), 'Projects', 'film', 'candidates', 'c3'), { ...cand, personId: 'nobody' }));
+    await assertSucceeds(updateDoc(doc(fsFor('editor1'), 'Projects', 'film', 'candidates', 'c1'), { note: 'Callback Friday' }));
+    await assertFails(updateDoc(doc(fsFor('owner'), 'Projects', 'film', 'candidates', 'c1'), { personId: 'p-linked' }));
+    await assertSucceeds(deleteDoc(doc(fsFor('editor1'), 'Projects', 'film', 'candidates', 'c1')));
+  });
+
   it('lets only the invitee and owner read an invite, and nobody write one', async () => {
     await seedProject();
     await assertSucceeds(getDoc(doc(fsFor('invitee'), 'projectInvites', 'film__p-placeholder')));

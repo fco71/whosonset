@@ -1404,10 +1404,12 @@
       "crew": "Everyone on the crew",
       "crewHint": "Everyone who accepted a crew or cast invite, kept up to date automatically.",
       "departments": "By department",
-      "departmentsHint": "Only crew in the departments you pick, kept up to date automatically.",
-      "manual": "Pick people",
-      "manualHint": "Invite people one by one, like any workspace.",
-      "noDepartments": "Add crew positions to the project first."
+      "departmentsHint": "Crew in the departments you pick, kept up to date. You can also invite anyone individually.",
+      "manual": "Only people I invite",
+      "manualHint": "No automatic access; invite people one by one.",
+      "noDepartments": "Add crew positions to the project first.",
+      "alsoInvite": "Also invite specific people (optional)",
+      "linkExisting": "Attach a film project"
     }
   },
   "tasks": {
@@ -2472,6 +2474,19 @@
       "editorOnAccept": "Editor on join"
     },
     "editorHint": "Editors can manage crew and cast, send invites and edit the project's details. Only you can delete the project or change editors.",
-    "editorOnAcceptHint": "They become an editor automatically when they accept your invite: they can manage crew and cast and edit the project's details."
+    "editorOnAcceptHint": "They become an editor automatically when they accept your invite: they can manage crew and cast and edit the project's details.",
+    "shortlist": {
+      "open": "Options",
+      "count": "{{count}} options",
+      "hint": "Your private shortlist for {{title}}: weigh options here and choose one when you decide. Nobody on this list is invited or shown publicly.",
+      "add": "Add option",
+      "note": "Note",
+      "notePlaceholder": "Strong audition, available in March",
+      "choose": "Choose",
+      "remove": "Remove {{name}} from the options",
+      "nameRequired": "Type a name to add an option.",
+      "confirmReplace": "{{current}} currently holds this role. Replace with {{name}}? {{current}} goes back to the options.",
+      "chosen": "{{name}} now holds {{title}}. Invite them when you're ready."
+    }
   }
 }

@@ -23,6 +23,11 @@ import {
   ProjectCredit,
   ProjectPerson,
   ProjectPosition,
+  ProjectCandidate,
+  subscribeCandidates,
+  addCandidate,
+  removeCandidate,
+  updateCandidateNote,
   subscribePeople,
   subscribePositions,
   unlinkPerson,
@@ -749,6 +754,82 @@ const InviteDialog: React.FC<{
   );
 };
 
+// Shortlist ("boneyard") for one position: options you're weighing before deciding.
+// Options are placeholders: never invited and never shown outside the owner/editors.
+const ShortlistPanel: React.FC<{
+  position: ProjectPosition;
+  candidates: ProjectCandidate[];
+  peopleById: Record<string, ProjectPerson>;
+  people: ProjectPerson[];
+  positionsByPerson: Record<string, string[]>;
+  ownerUid: string;
+  ownerName: string;
+  ownerPhoto?: string;
+  onAdd: (who: WhoChoice, note: string) => Promise<void>;
+  onChoose: (candidate: ProjectCandidate) => Promise<void>;
+  onRemove: (candidate: ProjectCandidate) => Promise<void>;
+  onNote: (candidate: ProjectCandidate, note: string) => Promise<void>;
+}> = ({ position, candidates, peopleById, people, positionsByPerson, ownerUid, ownerName, ownerPhoto, onAdd, onChoose, onRemove, onNote }) => {
+  const { t } = useTranslation();
+  const whoState = useWho(undefined, people);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const who = whoState.final();
+    if (!who) { setError(t('projectCrew.shortlist.nameRequired')); return; }
+    setBusy(true); setError('');
+    try {
+      await onAdd(who, note);
+      setNote(''); whoState.reset();
+    } catch (err) {
+      setError(errorMessage(err, t('projectCrew.errors.saveFailed')));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-2 ml-12 p-3 rounded-lg border border-dashed border-gray-300 bg-gray-50 space-y-2">
+      <p className="text-xs text-gray-500">{t('projectCrew.shortlist.hint', { title: position.kind === 'cast' ? position.title : position.title })}</p>
+      {candidates.length > 0 && (
+        <ul className="divide-y divide-gray-200">
+          {candidates.map(candidate => {
+            const person = peopleById[candidate.personId];
+            if (!person) return null;
+            return (
+              <li key={candidate.id} className="flex flex-wrap items-center gap-2 py-2">
+                <CrewAvatar size="sm" name={person.name} state={person.linkState === 'linked' ? 'linked' : 'unlinked'} />
+                <span className="text-sm text-gray-900 min-w-[8rem]">{person.name}</span>
+                <input className="flex-1 min-w-[10rem] h-8 border rounded px-2 text-sm text-gray-900 bg-white" defaultValue={candidate.note || ''}
+                  maxLength={500} placeholder={t('projectCrew.shortlist.notePlaceholder')} aria-label={t('projectCrew.shortlist.note')}
+                  onBlur={e => { if (e.target.value !== (candidate.note || '')) onNote(candidate, e.target.value); }} />
+                <button type="button" onClick={() => onChoose(candidate)}
+                  className="px-2.5 py-1 text-xs rounded bg-blue-600 text-white hover:bg-blue-700">{t('projectCrew.shortlist.choose')}</button>
+                <button type="button" onClick={() => onRemove(candidate)} aria-label={t('projectCrew.shortlist.remove', { name: person.name })}
+                  className="p-1 text-gray-400 hover:text-red-600"><X className="w-4 h-4" /></button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <form onSubmit={add} className="grid grid-cols-1 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] gap-2 items-start">
+        <WhoPicker key={whoState.whoKey} value={whoState.who} onChange={w => { whoState.setWho(w); setError(''); }} people={people}
+          positionsByPerson={positionsByPerson} ownerUid={ownerUid} ownerName={ownerName} ownerPhoto={ownerPhoto}
+          onTextChange={whoState.setWhoText} />
+        <input className="h-10 border rounded px-3 text-sm text-gray-900 bg-white" value={note} onChange={e => setNote(e.target.value)}
+          maxLength={500} placeholder={t('projectCrew.shortlist.notePlaceholder')} aria-label={t('projectCrew.shortlist.note')} />
+        <button type="submit" disabled={busy} className="h-10 px-3 text-sm rounded border border-blue-300 text-blue-700 bg-white hover:bg-blue-50 inline-flex items-center gap-1">
+          <Plus className="w-4 h-4" aria-hidden="true" />{t('projectCrew.shortlist.add')}
+        </button>
+      </form>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+    </div>
+  );
+};
+
 // --- Main --------------------------------------------------------------------------------
 
 const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChanged }) => {
@@ -764,6 +845,8 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
   const canSeeSheet = canManage || isCrew;
 
   const [people, setPeople] = useState<ProjectPerson[]>([]);
+  const [candidates, setCandidates] = useState<ProjectCandidate[]>([]);
+  const [openShortlist, setOpenShortlist] = useState('');
   const [positions, setPositions] = useState<ProjectPosition[]>([]);
   const [profiles, setProfiles] = useState<Profiles>({});
   const [loading, setLoading] = useState(canSeeSheet);
@@ -784,7 +867,10 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
     setLoading(true);
     const fail = (err: Error) => { console.error('[ProjectCrewCast]', err); setError(t('projectCrew.errors.loadFailed')); setLoading(false); };
     const unsubs = [subscribePositions(project.id, data => { setPositions(data); setLoading(false); }, fail)];
-    if (canManage) unsubs.push(subscribePeople(project.id, setPeople, fail));
+    if (canManage) {
+      unsubs.push(subscribePeople(project.id, setPeople, fail));
+      unsubs.push(subscribeCandidates(project.id, setCandidates, fail));
+    }
     return () => unsubs.forEach(u => u());
   }, [project.id, canManage, canSeeSheet, t]);
 
@@ -818,7 +904,14 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
 
   const peopleById = useMemo(() => Object.fromEntries(people.map(p => [p.id, p])), [people]);
   const assignedIds = useMemo(() => new Set(positions.map(p => p.assigneeId).filter(Boolean)), [positions]);
-  const unassignedPeople = people.filter(p => !assignedIds.has(p.id));
+  // People who are only shortlist options live in the shortlist, not in this list.
+  const shortlistedIds = useMemo(() => new Set(candidates.map(c => c.personId)), [candidates]);
+  const unassignedPeople = people.filter(p => !assignedIds.has(p.id) && !shortlistedIds.has(p.id));
+  const candidatesByPosition = useMemo(() => {
+    const map: Record<string, ProjectCandidate[]> = {};
+    candidates.forEach(c => { (map[c.positionId] = map[c.positionId] || []).push(c); });
+    return map;
+  }, [candidates]);
 
   const run = useCallback(async (fn: () => Promise<unknown>, fallbackKey: string, after?: () => void) => {
     setError('');
@@ -878,6 +971,41 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
     setNotice(t(who && who.type !== 'me' ? 'projectCrew.board.addedPlaceholder' : 'projectCrew.board.added',
       { title: savedTitle, name: who?.name || '' }));
   };
+
+  // A person only kept for a shortlist goes away with their last option.
+  const dropIfOrphan = async (personId: string, exceptCandidateId: string) => {
+    const person = people.find(p => p.id === personId);
+    const stillUsed = positions.some(p => p.assigneeId === personId) ||
+      candidates.some(c => c.personId === personId && c.id !== exceptCandidateId);
+    if (person && !stillUsed && (person.linkState === 'unlinked' || person.linkState === 'declined')) {
+      await deletePerson(project.id, personId);
+    }
+  };
+
+  const addShortlistOption = async (position: ProjectPosition, who: WhoChoice, note: string) => {
+    const { assigneeId } = await resolveWho(who);
+    if (!assigneeId) return;
+    if (candidates.some(c => c.positionId === position.id && c.personId === assigneeId)) return;
+    await addCandidate(project.id, uid, position.id, assigneeId, note);
+  };
+
+  // Choose an option: it becomes the position's person; whoever held it goes back to the shortlist.
+  const chooseShortlistOption = (position: ProjectPosition, candidate: ProjectCandidate) => run(async () => {
+    const chosen = peopleById[candidate.personId];
+    const previous = position.assigneeId && position.assigneeId !== candidate.personId ? position.assigneeId : '';
+    if (previous && !window.confirm(t('projectCrew.shortlist.confirmReplace', {
+      current: peopleById[previous]?.name || position.assigneeName || '', name: chosen?.name || ''
+    }))) return;
+    await updatePosition(project.id, position.id, { assigneeId: candidate.personId });
+    await removeCandidate(project.id, candidate.id);
+    if (previous) await addCandidate(project.id, uid, position.id, previous, '');
+    setNotice(t('projectCrew.shortlist.chosen', { name: chosen?.name || '', title: position.title }));
+  }, 'projectCrew.errors.saveFailed');
+
+  const removeShortlistOption = (candidate: ProjectCandidate) => run(async () => {
+    await removeCandidate(project.id, candidate.id);
+    await dropIfOrphan(candidate.personId, candidate.id);
+  }, 'projectCrew.errors.saveFailed');
 
   const undoLastAdd = () => {
     const id = lastAddedId;
@@ -1047,6 +1175,15 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
             <span className="text-xs px-2 py-0.5 rounded bg-violet-50 text-violet-800">{t('projectCrew.role.editorOnAccept')}</span>
           )}
           <StatePill state={state} matched={!!person?.matchedUid} member={!!person?.candidateUid} byEmail={!!person?.invitedEmail && !person?.invitedUid} />
+          {canManage && (
+            <button type="button" onClick={() => setOpenShortlist(openShortlist === position.id ? '' : position.id)}
+              aria-expanded={openShortlist === position.id}
+              className={`px-2.5 py-1 text-xs rounded border ${(candidatesByPosition[position.id] || []).length ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>
+              {(candidatesByPosition[position.id] || []).length
+                ? t('projectCrew.shortlist.count', { count: (candidatesByPosition[position.id] || []).length })
+                : t('projectCrew.shortlist.open')}
+            </button>
+          )}
           {canManage && state === 'open' && (
             <button type="button" onClick={() => setMode({ type: 'editPosition', id: position.id, assign: true })}
               className="px-2.5 py-1 text-xs rounded border border-blue-300 text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1">
@@ -1077,6 +1214,14 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
             }} className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">{t('projectCrew.actions.leave')}</button>
           )}
         </div>
+        {canManage && openShortlist === position.id && (
+          <ShortlistPanel position={position} candidates={candidatesByPosition[position.id] || []} peopleById={peopleById}
+            people={people} positionsByPerson={positionsByPerson} ownerUid={uid} ownerName={ownerName} ownerPhoto={ownerPhoto}
+            onAdd={(who, note) => addShortlistOption(position, who, note)}
+            onChoose={candidate => chooseShortlistOption(position, candidate)}
+            onRemove={removeShortlistOption}
+            onNote={(candidate, note) => run(() => updateCandidateNote(project.id, candidate.id, note), 'projectCrew.errors.saveFailed')} />
+        )}
         {person && mode.type === 'invite' && mode.id === person.id && mode.at === position.id && (
           <div className="mt-2">
             <InviteDialog person={person} ownerUid={uid} onSend={(options, email) => sendInvite(person, options, email)}

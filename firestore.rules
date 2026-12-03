@@ -1419,6 +1419,28 @@ service cloud.firestore {
           validPosition(request.resource.data);
         allow delete: if isThisProjectManager();
       }
+
+      // Shortlist ("boneyard"): options for a position before deciding. Private to the
+      // owner and editors; never public, never invited.
+      function validCandidate(data) {
+        return data.positionId is string &&
+          exists(/databases/$(database)/documents/Projects/$(projectId)/positions/$(data.positionId)) &&
+          data.personId is string &&
+          exists(/databases/$(database)/documents/Projects/$(projectId)/people/$(data.personId)) &&
+          optionalString(data, 'note', 500) &&
+          (!('order' in data) || data.order is number);
+      }
+
+      match /candidates/{candidateId} {
+        allow read: if isThisProjectManager();
+        allow create: if isThisProjectManager() &&
+          request.resource.data.keys().hasOnly(['positionId', 'personId', 'note', 'order', 'createdAt', 'updatedAt', 'createdBy']) &&
+          validCandidate(request.resource.data);
+        allow update: if isThisProjectManager() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note', 'order', 'updatedAt']) &&
+          optionalString(request.resource.data, 'note', 500);
+        allow delete: if isThisProjectManager();
+      }
     }
 
     // Project crew invites: written only by functions/src/projectCrew.ts.

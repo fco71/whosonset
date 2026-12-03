@@ -72,6 +72,14 @@ export interface ProjectInvite {
   status: 'pending' | 'accepted' | 'declined' | 'cancelled';
 }
 
+export interface ProjectCandidate {
+  id: string;
+  positionId: string;
+  personId: string;
+  note?: string;
+  order?: number;
+}
+
 export interface PersonInput {
   name: string;
   email?: string;
@@ -127,6 +135,7 @@ export async function setEditorOnAccept(projectId: string, personId: string, edi
   await setEditorCallable({ projectId, personId, editor });
 }
 
+const candidatesCol = (projectId: string) => collection(db, 'Projects', projectId, 'candidates');
 const peopleCol = (projectId: string) => collection(db, 'Projects', projectId, 'people');
 const positionsCol = (projectId: string) => collection(db, 'Projects', projectId, 'positions');
 
@@ -265,3 +274,33 @@ export function errorMessage(error: unknown, fallback: string): string {
   const message = (error as { message?: unknown })?.message;
   return typeof message === 'string' && message && !message.startsWith('internal') ? message : fallback;
 }
+
+// --- Shortlist ("boneyard"): options for a position before deciding --------------------
+
+export function subscribeCandidates(
+  projectId: string,
+  onData: (candidates: ProjectCandidate[]) => void,
+  onError: (error: Error) => void
+): Unsubscribe {
+  return onSnapshot(candidatesCol(projectId), snapshot => {
+    onData(snapshot.docs.map(d => ({ id: d.id, ...(d.data() as Omit<ProjectCandidate, 'id'>) }))
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
+  }, onError);
+}
+
+export async function addCandidate(projectId: string, ownerUid: string, positionId: string, personId: string, note = ''): Promise<string> {
+  const ref = await addDoc(candidatesCol(projectId), {
+    positionId, personId, note: clean(note), order: Date.now(),
+    createdBy: ownerUid, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  });
+  return ref.id;
+}
+
+export async function updateCandidateNote(projectId: string, candidateId: string, note: string): Promise<void> {
+  await updateDoc(doc(candidatesCol(projectId), candidateId), { note: clean(note), updatedAt: serverTimestamp() });
+}
+
+export async function removeCandidate(projectId: string, candidateId: string): Promise<void> {
+  await deleteDoc(doc(candidatesCol(projectId), candidateId));
+}
+

@@ -1369,10 +1369,12 @@
       "crew": "Todo el equipo",
       "crewHint": "Todas las personas que aceptaron una invitación de equipo o reparto; se actualiza solo.",
       "departments": "Por departamento",
-      "departmentsHint": "Solo el equipo de los departamentos que elijas; se actualiza solo.",
-      "manual": "Elegir personas",
-      "manualHint": "Invita a las personas una por una, como en cualquier espacio.",
-      "noDepartments": "Primero agrega cargos de equipo al proyecto."
+      "departmentsHint": "El equipo de los departamentos que elijas, siempre al día. También puedes invitar a cualquiera individualmente.",
+      "manual": "Solo a quienes invite",
+      "manualHint": "Sin acceso automático; invita a las personas una por una.",
+      "noDepartments": "Primero agrega cargos de equipo al proyecto.",
+      "alsoInvite": "Invitar también a personas específicas (opcional)",
+      "linkExisting": "Vincular un proyecto de cine"
     }
   },
   "tasks": {
@@ -2439,6 +2441,19 @@
       "editorOnAccept": "Editor al unirse"
     },
     "editorHint": "Los editores pueden gestionar el equipo y el reparto, enviar invitaciones y editar los datos del proyecto. Solo tú puedes eliminar el proyecto o cambiar los editores.",
-    "editorOnAcceptHint": "Se convierte en editor automáticamente al aceptar tu invitación: podrá gestionar el equipo y el reparto y editar los datos del proyecto."
+    "editorOnAcceptHint": "Se convierte en editor automáticamente al aceptar tu invitación: podrá gestionar el equipo y el reparto y editar los datos del proyecto.",
+    "shortlist": {
+      "open": "Opciones",
+      "count": "{{count}} opciones",
+      "hint": "Tu lista privada para {{title}}: compara opciones aquí y elige una cuando decidas. Nadie en esta lista recibe invitación ni aparece públicamente.",
+      "add": "Agregar opción",
+      "note": "Nota",
+      "notePlaceholder": "Buen casting, disponible en marzo",
+      "choose": "Elegir",
+      "remove": "Quitar a {{name}} de las opciones",
+      "nameRequired": "Escribe un nombre para agregar una opción.",
+      "confirmReplace": "{{current}} ocupa este papel ahora. ¿Reemplazar por {{name}}? {{current}} vuelve a las opciones.",
+      "chosen": "{{name}} ahora ocupa {{title}}. Invítale cuando quieras."
+    }
   }
 }
