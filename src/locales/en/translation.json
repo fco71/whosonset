@@ -1392,6 +1392,22 @@
       "boundaryTitle": "Something went wrong with the Collaboration Hub.",
       "boundaryBody": "Please refresh the page or try again later.",
       "refreshPage": "Refresh page"
+    },
+    "projectAccess": {
+      "addProject": "Add project",
+      "projectLabel": "Film project",
+      "noProject": "Not linked to a project",
+      "noProjects": "Projects you own or edit appear here.",
+      "chooseProject": "Choose a project.",
+      "chip": "Project: {{name}}",
+      "label": "Who has access",
+      "crew": "Everyone on the crew",
+      "crewHint": "Everyone who accepted a crew or cast invite, kept up to date automatically.",
+      "departments": "By department",
+      "departmentsHint": "Only crew in the departments you pick, kept up to date automatically.",
+      "manual": "Pick people",
+      "manualHint": "Invite people one by one, like any workspace.",
+      "noDepartments": "Add crew positions to the project first."
     }
   },
   "tasks": {
@@ -2334,7 +2350,9 @@
       "addCrew": "Add crew",
       "addCast": "Add cast",
       "resend": "Resend",
-      "editContact": "Edit contact details for {{name}}"
+      "editContact": "Edit contact details for {{name}}",
+      "makeEditor": "Make editor",
+      "removeEditor": "Editor ✓"
     },
     "empty": {
       "crew": "No crew positions yet.",
@@ -2379,6 +2397,10 @@
       "joinedInvited": {
         "title": "A crew member just joined",
         "body": "{{name}} joined My Film Jobs. Your invite for {{project}} is waiting for them."
+      },
+      "editor": {
+        "title": "You can now edit a project",
+        "body": "{{owner}} made you an editor of {{project}}: you can manage its crew and cast and edit its details."
       }
     },
     "board": {
@@ -2440,6 +2462,11 @@
       "howEmail": "by email",
       "lastEmailed": "Last email: {{date}}.",
       "resendHint": "Choose again how to send it; an in-app resend sends a new notification, and email goes out at most once every 12 hours."
-    }
+    },
+    "role": {
+      "editor": "Editor",
+      "owner": "Owner"
+    },
+    "editorHint": "Editors can manage crew and cast, send invites and edit the project's details. Only you can delete the project or change editors."
   }
 }

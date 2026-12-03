@@ -1240,6 +1240,22 @@ service cloud.firestore {
       );
     }
 
+    // A workspace may be linked to a film project (projectId) only by that project's owner
+    // or an editor. projectSyncedIds is server-owned (functions/src/projectWorkspaces.ts):
+    // it records who was added by the crew/department sync so manual members are never removed.
+    function canManageLegacyProject(projectId) {
+      return projectId is string &&
+        exists(/databases/$(database)/documents/Projects/$(projectId)) &&
+        (
+          get(/databases/$(database)/documents/Projects/$(projectId)).data.owner_uid == request.auth.uid ||
+          get(/databases/$(database)/documents/Projects/$(projectId)).data.get('editorIds', []).hasAny([request.auth.uid])
+        );
+    }
+
+    function validProjectLink(data) {
+      return data.get('projectId', null) == null || canManageLegacyProject(data.projectId);
+    }
+
     match /workspaces/{workspaceId} {
       allow get: if signedIn() &&
         isWorkspaceMemberData(resource.data, request.auth.uid);
@@ -1247,9 +1263,18 @@ service cloud.firestore {
       allow create: if signedIn() &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.memberIds is list &&
-        request.resource.data.memberIds.hasAny([request.auth.uid]);
+        request.resource.data.memberIds.hasAny([request.auth.uid]) &&
+        !('projectSyncedIds' in request.resource.data) &&
+        validProjectLink(request.resource.data);
       allow update: if signedIn() && (
-        resource.data.ownerId == request.auth.uid ||
+        (
+          resource.data.ownerId == request.auth.uid &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['projectSyncedIds']) &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['projectId', 'projectAccess']) ||
+            validProjectLink(request.resource.data)
+          )
+        ) ||
         isSelfSupervisorToggle(resource.data, request.resource.data, request.auth.uid)
       );
       // The owner may permanently delete a soft-deleted workspace at any time during the
@@ -1293,18 +1318,31 @@ service cloud.firestore {
       // access to accounts that never accepted an invite.
       allow create: if signedIn() &&
         request.resource.data.owner_uid == request.auth.uid &&
-        !request.resource.data.keys().hasAny(['credits', 'crewMembers', 'invitedCrewMembers', 'crewMembersMigratedAt']) &&
+        !request.resource.data.keys().hasAny(['credits', 'crewMembers', 'invitedCrewMembers', 'crewMembersMigratedAt', 'editorIds']) &&
         (!('crewMemberIds' in request.resource.data) || request.resource.data.crewMemberIds == []);
+      // Owner or an editor (editorIds, set only by the setProjectEditor callable) may edit
+      // project details; neither can touch server-owned crew/editor fields or the owner.
       allow update: if signedIn() &&
-        resource.data.owner_uid == request.auth.uid &&
+        (
+          resource.data.owner_uid == request.auth.uid ||
+          (resource.data.get('editorIds', []) is list && resource.data.get('editorIds', []).hasAny([request.auth.uid]))
+        ) &&
         request.resource.data.owner_uid == resource.data.owner_uid &&
         !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['crewMemberIds', 'credits', 'crewMembers', 'invitedCrewMembers', 'crewMembersMigratedAt']);
+          .hasAny(['crewMemberIds', 'credits', 'crewMembers', 'invitedCrewMembers', 'crewMembersMigratedAt', 'editorIds']);
       allow delete: if signedIn() && resource.data.owner_uid == request.auth.uid;
 
       function isThisProjectOwner() {
         return signedIn() &&
           get(/databases/$(database)/documents/Projects/$(projectId)).data.owner_uid == request.auth.uid;
+      }
+
+      function isThisProjectManager() {
+        let project = get(/databases/$(database)/documents/Projects/$(projectId)).data;
+        return signedIn() && (
+          project.owner_uid == request.auth.uid ||
+          (project.get('editorIds', []) is list && project.get('editorIds', []).hasAny([request.auth.uid]))
+        );
       }
 
       function isThisProjectCrew() {
@@ -1336,19 +1374,19 @@ service cloud.firestore {
       }
 
       match /people/{personId} {
-        allow read: if isThisProjectOwner();
-        allow create: if isThisProjectOwner() &&
+        allow read: if isThisProjectManager();
+        allow create: if isThisProjectManager() &&
           request.resource.data.keys().hasOnly(
             ['name', 'email', 'emailLower', 'phone', 'notes', 'candidateUid', 'linkState', 'createdAt', 'updatedAt', 'createdBy']
           ) &&
           request.resource.data.linkState == 'unlinked' &&
           validPerson(request.resource.data);
-        allow update: if isThisProjectOwner() &&
+        allow update: if isThisProjectManager() &&
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['name', 'email', 'emailLower', 'phone', 'notes', 'candidateUid', 'updatedAt']) &&
           validPerson(request.resource.data);
         // Linked or invited people are unlinked/withdrawn through callables first.
-        allow delete: if isThisProjectOwner() &&
+        allow delete: if isThisProjectManager() &&
           resource.data.get('linkState', 'unlinked') in ['unlinked', 'declined'];
       }
 
@@ -1369,17 +1407,17 @@ service cloud.firestore {
       }
 
       match /positions/{positionId} {
-        allow read: if isThisProjectOwner() || isThisProjectCrew();
-        allow create: if isThisProjectOwner() &&
+        allow read: if isThisProjectManager() || isThisProjectCrew();
+        allow create: if isThisProjectManager() &&
           request.resource.data.keys().hasOnly(
             ['kind', 'department', 'title', 'order', 'assigneeId', 'notes', 'createdAt', 'updatedAt', 'createdBy']
           ) &&
           validPosition(request.resource.data);
-        allow update: if isThisProjectOwner() &&
+        allow update: if isThisProjectManager() &&
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['kind', 'department', 'title', 'order', 'assigneeId', 'notes', 'updatedAt']) &&
           validPosition(request.resource.data);
-        allow delete: if isThisProjectOwner();
+        allow delete: if isThisProjectManager();
       }
     }
 

@@ -1357,6 +1357,22 @@
       "boundaryTitle": "Algo salió mal en el Centro de Colaboración.",
       "boundaryBody": "Recarga la página o inténtalo de nuevo más tarde.",
       "refreshPage": "Recargar página"
+    },
+    "projectAccess": {
+      "addProject": "Agregar proyecto",
+      "projectLabel": "Proyecto de cine",
+      "noProject": "Sin vincular a un proyecto",
+      "noProjects": "Aquí aparecen los proyectos de los que eres dueño o editor.",
+      "chooseProject": "Elige un proyecto.",
+      "chip": "Proyecto: {{name}}",
+      "label": "Quién tiene acceso",
+      "crew": "Todo el equipo",
+      "crewHint": "Todas las personas que aceptaron una invitación de equipo o reparto; se actualiza solo.",
+      "departments": "Por departamento",
+      "departmentsHint": "Solo el equipo de los departamentos que elijas; se actualiza solo.",
+      "manual": "Elegir personas",
+      "manualHint": "Invita a las personas una por una, como en cualquier espacio.",
+      "noDepartments": "Primero agrega cargos de equipo al proyecto."
     }
   },
   "tasks": {
@@ -2301,7 +2317,9 @@
       "addCrew": "Agregar equipo",
       "addCast": "Agregar reparto",
       "resend": "Reenviar",
-      "editContact": "Editar datos de contacto de {{name}}"
+      "editContact": "Editar datos de contacto de {{name}}",
+      "makeEditor": "Hacer editor",
+      "removeEditor": "Editor ✓"
     },
     "empty": {
       "crew": "Aún no hay cargos de equipo.",
@@ -2346,6 +2364,10 @@
       "joinedInvited": {
         "title": "Alguien de tu equipo se unió",
         "body": "{{name}} se unió a My Film Jobs. Tu invitación para {{project}} le está esperando."
+      },
+      "editor": {
+        "title": "Ahora puedes editar un proyecto",
+        "body": "{{owner}} te hizo editor de {{project}}: puedes gestionar su equipo y reparto y editar sus datos."
       }
     },
     "board": {
@@ -2407,6 +2429,11 @@
       "howEmail": "por correo",
       "lastEmailed": "Último correo: {{date}}.",
       "resendHint": "Elige de nuevo cómo enviarla; reenviar en la app manda una nueva notificación, y el correo sale como máximo una vez cada 12 horas."
-    }
+    },
+    "role": {
+      "editor": "Editor",
+      "owner": "Dueño"
+    },
+    "editorHint": "Los editores pueden gestionar el equipo y el reparto, enviar invitaciones y editar los datos del proyecto. Solo tú puedes eliminar el proyecto o cambiar los editores."
   }
 }

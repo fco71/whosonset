@@ -264,6 +264,12 @@
             color: #1a1a1a;
           }
 
+          .create-workspace-btn.create-workspace-btn--secondary {
+            background: transparent;
+            color: var(--collab-accent);
+            border: 1px solid var(--collab-accent);
+          }
+
           .create-workspace-btn {
             background: var(--collab-accent);
             color: white;

@@ -23,6 +23,8 @@ export interface Project {
     // Crew management fields
     crewMembers?: ProjectCrewMember[];
     crewMemberIds?: string[];
+    // Crew members the owner made editors (manage crew/cast, edit details). Server-written.
+    editorIds?: string[];
     invitedCrewMembers?: ProjectInvitation[];
     // Server-maintained public credits: linked people who accepted (functions/src/projectCrew.ts).
     credits?: { uid: string; kind: 'crew' | 'cast'; department: string; title: string; order: number }[];

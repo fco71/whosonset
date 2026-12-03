@@ -19,7 +19,7 @@ import {
   where,
   writeBatch
 } from 'firebase/firestore';
-import { afterAll, afterEach, beforeAll, describe, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from 'vitest';
 
 const PROJECT_ID = 'demo-whosonset';
 let testEnv: RulesTestEnvironment;
@@ -768,6 +768,24 @@ describe('project crew and cast (people / positions / invites)', () => {
     await assertFails(setDoc(doc(owner, 'Projects', 'forged'), { projectName: 'F', owner_uid: 'owner', crewMemberIds: ['victim'] }));
   });
 
+  it('lets an editor manage people/positions and project details, but not editors, crew access or deletion', async () => {
+    await seedProject({ editorIds: ['editor1'], crewMemberIds: ['crew1', 'editor1'] });
+    const editor = fsFor('editor1');
+    await assertSucceeds(getDoc(doc(editor, 'Projects', 'film', 'people', 'p-placeholder')));
+    await assertSucceeds(setDoc(doc(editor, 'Projects', 'film', 'people', 'new'), { name: 'Carla', linkState: 'unlinked' }));
+    await assertSucceeds(setDoc(doc(editor, 'Projects', 'film', 'positions', 'pos-e'), { kind: 'crew', title: 'Gaffer', assigneeId: null }));
+    await assertSucceeds(updateDoc(doc(editor, 'Projects', 'film'), { logline: 'Edited by the producer' }));
+    await assertFails(updateDoc(doc(editor, 'Projects', 'film'), { editorIds: ['editor1', 'crew1'] }));
+    await assertFails(updateDoc(doc(editor, 'Projects', 'film'), { crewMemberIds: ['crew1', 'editor1', 'x'] }));
+    await assertFails(updateDoc(doc(editor, 'Projects', 'film'), { owner_uid: 'editor1' }));
+    await assertFails(deleteDoc(doc(editor, 'Projects', 'film')));
+    // Plain crew still can't manage.
+    await assertFails(getDoc(doc(fsFor('crew1'), 'Projects', 'film', 'people', 'p-placeholder')));
+    await assertFails(updateDoc(doc(fsFor('crew1'), 'Projects', 'film'), { logline: 'x' }));
+    // Owner can't hand out editor rights by writing the field directly.
+    await assertFails(updateDoc(doc(fsFor('owner'), 'Projects', 'film'), { editorIds: ['crew1'] }));
+  });
+
   it('lets only the invitee and owner read an invite, and nobody write one', async () => {
     await seedProject();
     await assertSucceeds(getDoc(doc(fsFor('invitee'), 'projectInvites', 'film__p-placeholder')));
@@ -778,3 +796,48 @@ describe('project crew and cast (people / positions / invites)', () => {
       where('uid', '==', 'invitee'), where('status', '==', 'pending'), where('projectId', '==', 'film'))));
   });
 });
+
+describe('project-linked collaboration workspaces', () => {
+  const base = (ownerId: string, extra: Record<string, unknown> = {}) => ({
+    ownerId, name: 'Camera team', memberIds: [ownerId], members: [{ userId: ownerId, role: 'owner' }],
+    status: 'active', ...extra
+  });
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'Projects', 'film'), {
+        projectName: 'Film', owner_uid: 'owner', editorIds: ['editor1'], crewMemberIds: ['editor1', 'crew1']
+      });
+    });
+  });
+
+  it('lets the project owner or an editor link a workspace, but not plain crew or strangers', async () => {
+    const access = { mode: 'crew', departments: [] };
+    await assertSucceeds(setDoc(doc(testEnv.authenticatedContext('owner').firestore(), 'workspaces', 'w1'),
+      base('owner', { projectId: 'film', projectName: 'Film', projectAccess: access })));
+    await assertSucceeds(setDoc(doc(testEnv.authenticatedContext('editor1').firestore(), 'workspaces', 'w2'),
+      base('editor1', { projectId: 'film', projectAccess: access })));
+    await assertFails(setDoc(doc(testEnv.authenticatedContext('crew1').firestore(), 'workspaces', 'w3'),
+      base('crew1', { projectId: 'film', projectAccess: access })));
+    await assertFails(setDoc(doc(testEnv.authenticatedContext('stranger').firestore(), 'workspaces', 'w4'),
+      base('stranger', { projectId: 'film' })));
+    // Unlinked workspaces work as before.
+    await assertSucceeds(setDoc(doc(testEnv.authenticatedContext('stranger').firestore(), 'workspaces', 'w5'),
+      base('stranger', { projectId: null })));
+  });
+
+  it('keeps projectSyncedIds server-owned and re-checks the link when access changes', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'workspaces', 'w1'),
+        base('crew1', { projectId: 'film', projectAccess: { mode: 'manual', departments: [] } }));
+    });
+    const crewDb = testEnv.authenticatedContext('crew1').firestore();
+    await assertFails(setDoc(doc(testEnv.authenticatedContext('owner').firestore(), 'workspaces', 'w9'),
+      base('owner', { projectId: 'film', projectSyncedIds: ['x'] })));
+    await assertFails(updateDoc(doc(crewDb, 'workspaces', 'w1'), { projectSyncedIds: ['crew1', 'x'] }));
+    // crew1 owns the workspace but no longer manages the project: can't change its access.
+    await assertFails(updateDoc(doc(crewDb, 'workspaces', 'w1'), { projectAccess: { mode: 'crew', departments: [] } }));
+    await assertSucceeds(updateDoc(doc(crewDb, 'workspaces', 'w1'), { description: 'Still editable' }));
+  });
+});
+

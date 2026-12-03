@@ -113,6 +113,14 @@ const unlinkCallable = httpsCallable<{ projectId: string; personId: string }, { 
   functions, 'unlinkProjectPerson'
 );
 
+const setEditorCallable = httpsCallable<{ projectId: string; uid: string; editor: boolean }, { status: string }>(
+  functions, 'setProjectEditor'
+);
+
+export async function setProjectEditor(projectId: string, uid: string, editor: boolean): Promise<void> {
+  await setEditorCallable({ projectId, uid, editor });
+}
+
 const peopleCol = (projectId: string) => collection(db, 'Projects', projectId, 'people');
 const positionsCol = (projectId: string) => collection(db, 'Projects', projectId, 'positions');
 

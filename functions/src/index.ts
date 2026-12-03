@@ -42,10 +42,12 @@ export {
   respondToProjectInvite,
   cancelProjectInvite,
   unlinkProjectPerson,
+  setProjectEditor,
   onProjectPersonWritten,
   onProjectPositionWritten,
   onAuthUserCreatedMatchProjectPeople
 } from "./projectCrew";
+export { onWorkspaceProjectAccessWritten } from "./projectWorkspaces";
 
 // Escape user-supplied values before interpolating them into HTML email bodies.
 // emailSend builds its HTML with template literals (not Handlebars placeholders),

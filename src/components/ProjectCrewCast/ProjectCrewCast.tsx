@@ -26,6 +26,7 @@ import {
   subscribePeople,
   subscribePositions,
   unlinkPerson,
+  setProjectEditor,
   updatePerson,
   updatePosition
 } from '../../services/projectCrewCastService';
@@ -48,6 +49,7 @@ interface ProjectCrewCastProps {
     id: string;
     owner_uid: string;
     crewMemberIds?: string[];
+    editorIds?: string[];
     credits?: ProjectCredit[];
   };
   onAccessChanged?: () => void;
@@ -740,8 +742,11 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
   const { currentUser } = useAuth();
   const uid = currentUser?.uid || '';
   const isOwner = !!uid && uid === project.owner_uid;
+  const editorIds = project.editorIds || [];
+  // Owner, or a crew member the owner made an editor: both manage crew and cast.
+  const canManage = isOwner || (!!uid && editorIds.includes(uid));
   const isCrew = !!uid && (project.crewMemberIds || []).includes(uid);
-  const canSeeSheet = isOwner || isCrew;
+  const canSeeSheet = canManage || isCrew;
 
   const [people, setPeople] = useState<ProjectPerson[]>([]);
   const [positions, setPositions] = useState<ProjectPosition[]>([]);
@@ -764,9 +769,9 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
     setLoading(true);
     const fail = (err: Error) => { console.error('[ProjectCrewCast]', err); setError(t('projectCrew.errors.loadFailed')); setLoading(false); };
     const unsubs = [subscribePositions(project.id, data => { setPositions(data); setLoading(false); }, fail)];
-    if (isOwner) unsubs.push(subscribePeople(project.id, setPeople, fail));
+    if (canManage) unsubs.push(subscribePeople(project.id, setPeople, fail));
     return () => unsubs.forEach(u => u());
-  }, [project.id, isOwner, canSeeSheet, t]);
+  }, [project.id, canManage, canSeeSheet, t]);
 
   // Resolve photos/names for linked accounts (sheet) or credited accounts (public view).
   const linkedUids = useMemo(() => {
@@ -913,8 +918,10 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
   const filled = positions.filter(p => p.assigneeId).length;
 
   const renderPersonActions = (person: ProjectPerson, at: string) => {
-    if (!isOwner) return null;
+    if (!canManage) return null;
     const state = person.linkState;
+    const isProjectOwner = person.linkedUid === project.owner_uid;
+    const isEditor = !!person.linkedUid && editorIds.includes(person.linkedUid);
     return (
       <div className="flex flex-wrap items-center gap-2 justify-end">
         {(state === 'unlinked' || state === 'declined') && (
@@ -931,10 +938,20 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
               className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">{t('projectCrew.actions.withdraw')}</button>
           </>
         )}
-        {state === 'linked' && (
+        {state === 'linked' && isOwner && !isProjectOwner && (
+          <button type="button" aria-pressed={isEditor}
+            onClick={() => run(() => setProjectEditor(project.id, person.linkedUid as string, !isEditor), 'projectCrew.errors.saveFailed', onAccessChanged)}
+            className={`px-2.5 py-1 text-xs rounded border ${isEditor ? 'border-violet-300 bg-violet-50 text-violet-800' : 'border-gray-300 text-gray-700 hover:bg-gray-50'}`}
+            title={t('projectCrew.editorHint')}>
+            {t(isEditor ? 'projectCrew.actions.removeEditor' : 'projectCrew.actions.makeEditor')}
+          </button>
+        )}
+        {state === 'linked' && (isOwner || !isProjectOwner) && (
           <button type="button" onClick={() => {
             if (window.confirm(t('projectCrew.confirmRemove', { name: person.name }))) {
-              run(() => unlinkPerson(project.id, person.id), 'projectCrew.errors.saveFailed', onAccessChanged);
+              // Only removing yourself changes your own access, so only then reload.
+              run(() => unlinkPerson(project.id, person.id), 'projectCrew.errors.saveFailed',
+                person.linkedUid === uid ? onAccessChanged : undefined);
             }
           }} className="px-2.5 py-1 text-xs rounded border border-red-200 text-red-700 hover:bg-red-50">{t('projectCrew.actions.removeFromCrew')}</button>
         )}
@@ -998,15 +1015,20 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
               )}
             </p>
           </div>
+          {position.assigneeUid && (position.assigneeUid === project.owner_uid || editorIds.includes(position.assigneeUid)) && (
+            <span className="text-xs px-2 py-0.5 rounded bg-violet-50 text-violet-800">
+              {t(position.assigneeUid === project.owner_uid ? 'projectCrew.role.owner' : 'projectCrew.role.editor')}
+            </span>
+          )}
           <StatePill state={state} matched={!!person?.matchedUid} member={!!person?.candidateUid} byEmail={!!person?.invitedEmail && !person?.invitedUid} />
-          {isOwner && state === 'open' && (
+          {canManage && state === 'open' && (
             <button type="button" onClick={() => setMode({ type: 'editPosition', id: position.id, assign: true })}
               className="px-2.5 py-1 text-xs rounded border border-blue-300 text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1">
               <UserPlus className="w-3 h-3" aria-hidden="true" />{t('projectCrew.actions.assign')}
             </button>
           )}
-          {isOwner && person && renderPersonActions(person, position.id)}
-          {isOwner && (
+          {canManage && person && renderPersonActions(person, position.id)}
+          {canManage && (
             <div className="flex items-center">
               <button type="button" onClick={() => setMode({ type: 'editPosition', id: position.id })}
                 aria-label={t('projectCrew.actions.editPosition', { title: position.title })} className="p-1 text-gray-400 hover:text-gray-700">
@@ -1021,7 +1043,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
               </button>
             </div>
           )}
-          {!isOwner && isMe && position.assigneeId && (
+          {!canManage && isMe && position.assigneeId && (
             <button type="button" onClick={() => {
               if (window.confirm(t('projectCrew.confirmLeave'))) {
                 run(() => unlinkPerson(project.id, position.assigneeId as string), 'projectCrew.errors.saveFailed', onAccessChanged);
@@ -1053,7 +1075,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <h4 className="sr-only">{t(`projectCrew.kind.${kind}`)}</h4>
           <span className="text-sm text-gray-500">{count > 0 ? t(kind === 'crew' ? 'projectCrew.crewHint' : 'projectCrew.castHint') : ''}</span>
-          {isOwner && !adding && (
+          {canManage && !adding && (
             <button type="button" onClick={() => { setNotice(''); setLastAddedId(''); setMode({ type: kind === 'crew' ? 'addCrew' : 'addCast' }); }}
               className="px-3 py-1.5 text-sm rounded border border-blue-300 text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1">
               <Plus className="w-4 h-4" aria-hidden="true" />{t(kind === 'crew' ? 'projectCrew.actions.addCrew' : 'projectCrew.actions.addCast')}
@@ -1129,7 +1151,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
           {tab === 'cast' && renderBlock('cast', cast.length, (
             <ul className="divide-y divide-gray-100">{cast.map(renderPosition)}</ul>
           ))}
-          {isOwner && unassignedPeople.length > 0 && (
+          {canManage && unassignedPeople.length > 0 && (
             <div>
               <h4 className="text-xs font-medium uppercase tracking-wide text-gray-500 mb-1">{t('projectCrew.unassignedPeople')}</h4>
               <ul className="divide-y divide-gray-100">

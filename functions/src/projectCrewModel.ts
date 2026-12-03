@@ -160,3 +160,57 @@ export function sameCredits(a: unknown, b: Credit[]): boolean {
 export function inviteDocId(projectId: string, personId: string): string {
   return `${projectId}__${personId}`;
 }
+
+// --- Project-linked collaboration workspaces ---------------------------------------------
+
+export const CAST_DEPARTMENT = "__cast";
+
+export interface ProjectAccess {
+  mode: "crew" | "departments" | "manual";
+  departments: string[]; // crew department names as stored on positions; CAST_DEPARTMENT = cast
+}
+
+// Who should be in a project workspace under its access setting.
+export function projectWorkspaceTargets(
+  access: ProjectAccess,
+  project: { owner_uid?: unknown; crewMemberIds?: unknown },
+  positions: PositionLike[]
+): string[] {
+  const out = new Set<string>();
+  if (access.mode === "crew") {
+    if (Array.isArray(project.crewMemberIds)) {
+      project.crewMemberIds.forEach((id) => { if (typeof id === "string" && id) out.add(id); });
+    }
+    const owner = str(project.owner_uid);
+    if (owner) out.add(owner);
+  } else if (access.mode === "departments") {
+    const wanted = new Set(access.departments.map((d) => str(d).toLowerCase()).filter(Boolean));
+    positions.forEach((p) => {
+      const uid = str(p.assigneeUid);
+      if (p.assigneeState !== "linked" || !uid) return;
+      const key = p.kind === "cast" ? CAST_DEPARTMENT : str(p.department).toLowerCase();
+      if (wanted.has(key)) out.add(uid);
+    });
+  }
+  return Array.from(out).sort();
+}
+
+// Diff the target against current members. Only people the sync itself added
+// (syncedIds) are ever removed; the workspace owner is never touched.
+export function planWorkspaceSync(input: {
+  target: string[];
+  memberIds: unknown[];
+  syncedIds: unknown[];
+  ownerId: string;
+  manual: boolean;
+}): { add: string[]; remove: string[]; synced: string[] } {
+  if (input.manual) return { add: [], remove: [], synced: [] };
+  const members = new Set(input.memberIds.filter((v): v is string => typeof v === "string"));
+  const synced = new Set(input.syncedIds.filter((v): v is string => typeof v === "string"));
+  const target = new Set(input.target.filter((uid) => uid !== input.ownerId));
+  const add = [...target].filter((uid) => !members.has(uid)).sort();
+  const remove = [...synced].filter((uid) => !target.has(uid) && uid !== input.ownerId && members.has(uid)).sort();
+  const nextSynced = new Set([...synced].filter((uid) => target.has(uid)));
+  add.forEach((uid) => nextSynced.add(uid));
+  return { add, remove, synced: [...nextSynced].sort() };
+}

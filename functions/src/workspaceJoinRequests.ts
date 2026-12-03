@@ -22,7 +22,7 @@ const BATCH_LIMIT = 450;
 
 // --- Helpers mirrored from workspaceInvitations.ts (kept local on purpose) -------------
 
-async function getUserDisplayName(
+export async function getUserDisplayName(
   db: admin.firestore.Firestore,
   uid: string,
   fallback: string
@@ -50,7 +50,7 @@ function permissionsForRole(role: WorkspaceRole): string[] {
   }
 }
 
-async function addUserToWorkspaceScreenplays(
+export async function addUserToWorkspaceScreenplays(
   db: admin.firestore.Firestore,
   workspaceId: string,
   uid: string
@@ -71,7 +71,7 @@ async function addUserToWorkspaceScreenplays(
 // Inverse of addUserToWorkspaceScreenplays: drop a removed member from the group's
 // screenplays' teamMembers. Screenplays they uploaded stay reachable to them via
 // uploadedBy; this only revokes the membership-granted access to the rest.
-async function removeUserFromWorkspaceScreenplays(
+export async function removeUserFromWorkspaceScreenplays(
   db: admin.firestore.Firestore,
   workspaceId: string,
   uid: string
@@ -94,7 +94,7 @@ async function removeUserFromWorkspaceScreenplays(
 // transaction. Returns whether they were ALREADY a member, so the caller can skip the
 // post-commit screenplay-access grant + notification. Mirrors respondToWorkspaceInvitation's
 // accept branch — the one proven membership-grant shape — kept local to this file.
-function grantWorkspaceMembershipInTx(
+export function grantWorkspaceMembershipInTx(
   transaction: admin.firestore.Transaction,
   db: admin.firestore.Firestore,
   params: {
@@ -172,7 +172,7 @@ interface NotificationInput {
   metadata?: Record<string, unknown>;
 }
 
-async function addNotification(db: admin.firestore.Firestore, input: NotificationInput): Promise<void> {
+export async function addNotification(db: admin.firestore.Firestore, input: NotificationInput): Promise<void> {
   if (!input.userId) return;
   const now = admin.firestore.FieldValue.serverTimestamp();
   const body = input.body || input.title || "You have a new notification.";

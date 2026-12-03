@@ -40,6 +40,7 @@ import {
   WorkspaceJoinRequest
 } from '../../services/joinRequestService';
 import { useTranslation } from 'react-i18next';
+import ProjectAccessFields, { ProjectAccessValue, useManageableProjects } from './ProjectAccessFields';
 import i18n from '../../i18n';
 
 const debugLog = (...args: unknown[]) => {
@@ -198,6 +199,13 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
   const [pendingMembersToAdd, setPendingMembersToAdd] = useState<UserAutocompleteOption[]>([]);
   const [pendingMemberRole, setPendingMemberRole] = useState<Extract<WorkspaceRole, 'member' | 'supervisor' | 'viewer'>>('member');
   const [isAddingMembers, setIsAddingMembers] = useState(false);
+
+  // Linking a new workspace to a film project, and the access setting for it.
+  const emptyProjectLink = { projectId: '', projectName: '', access: { mode: 'crew', departments: [] } as ProjectAccessValue };
+  const [projectLink, setProjectLink] = useState(emptyProjectLink);
+  const manageableProjects = useManageableProjects(currentUser?.uid, showCreateWorkspaceModal || showSettingsModal);
+  // Access edits in the settings modal (project-linked workspaces only).
+  const [settingsAccess, setSettingsAccess] = useState<ProjectAccessValue | null>(null);
 
   // Settings state
   const [workspaceSettings, setWorkspaceSettings] = useState(newWorkspaceData.settings);
@@ -860,6 +868,10 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
   // Workspace creation handlers
   const handleCreateWorkspaceStep = () => {
     if (workspaceCreationStep === 'details') {
+      if (projectLink.projectId === '__choose') {
+        toast.error(t('collaboration.projectAccess.chooseProject'));
+        return;
+      }
       if (!newWorkspaceData.name.trim()) {
         toast.error(t('collaboration.createWorkspaceModal.nameRequired'));
         return;
@@ -895,12 +907,18 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
       const memberIds = Array.from(new Set(members.map(member => member.userId).filter(Boolean)));
       const supervisorIds = getWorkspaceSupervisorIds(members);
       const viewerIds = getWorkspaceViewerIds(members);
+      const linkedProjectId = projectLink.projectId || projectId || null;
       const workspacePayload = {
-        projectId: projectId || null,
+        projectId: linkedProjectId,
+        ...(projectLink.projectId ? {
+          projectName: projectLink.projectName,
+          projectAccess: projectLink.access
+        } : {}),
         ownerId: currentUser.uid,
         name: newWorkspaceData.name.trim(),
         description: newWorkspaceData.description.trim(),
-        type: newWorkspaceData.type,
+        // The General/Project/Department label had no function; it now just reflects the link.
+        type: (linkedProjectId ? 'project' : 'general') as CollaborationWorkspace['type'],
         members,
         memberIds,
         supervisorIds,
@@ -923,9 +941,10 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
         updatedAt: new Date()
       };
       await writeWorkspaceMemberships(newWorkspace, members);
+      const invitesApply = !projectLink.projectId || projectLink.access.mode === 'manual';
       const invitedCount = await createWorkspaceInvitations(
         newWorkspace,
-        newWorkspaceData.selectedMembers,
+        invitesApply ? newWorkspaceData.selectedMembers : [],
         user => newWorkspaceData.selectedMemberRoles[user.id] || 'member'
       );
 
@@ -950,6 +969,7 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
       });
       setWorkspaceCreationStep('details');
       setShowCreateWorkspaceModal(false);
+      setProjectLink(emptyProjectLink);
       toast.success(invitedCount > 0
         ? t('collaboration.createWorkspaceModal.createdWithInvites', { name: newWorkspaceData.name.trim(), count: invitedCount })
         : t('collaboration.createWorkspaceModal.createdSuccess', { name: newWorkspaceData.name.trim() }));
@@ -1003,8 +1023,11 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
     };
 
     try {
+      const accessChanged = !!selectedWorkspace.projectId && !!settingsAccess &&
+        JSON.stringify(settingsAccess) !== JSON.stringify(selectedWorkspace.projectAccess || null);
       await updateDoc(doc(db, 'workspaces', selectedWorkspace.id), {
         ...nextDetails,
+        ...(accessChanged ? { projectAccess: settingsAccess } : {}),
         settings: workspaceSettings,
         updatedAt: serverTimestamp()
       });
@@ -1012,6 +1035,7 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
       const updatedWorkspace = {
         ...selectedWorkspace,
         ...nextDetails,
+        ...(accessChanged ? { projectAccess: settingsAccess } : {}),
         settings: workspaceSettings,
         updatedAt: new Date()
       };
@@ -1045,6 +1069,7 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
           description: workspace.description || '',
           type: workspace.type
         });
+        setSettingsAccess(workspace.projectId ? (workspace.projectAccess || { mode: 'manual', departments: [] }) : null);
         setShowSettingsModal(true);
       }
     } catch (error) {
@@ -1402,13 +1427,21 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
     <div className="workspaces-tab">
       <div className="workspaces-header">
         <h2>{t('collaboration.workspacesTab.title')}</h2>
-        <button className="create-workspace-btn" onClick={() => setShowCreateWorkspaceModal(true)}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className="create-workspace-btn create-workspace-btn--secondary" onClick={() => {
+          setProjectLink({ ...emptyProjectLink, projectId: '__choose' });
+          setShowCreateWorkspaceModal(true);
+        }}>
+          {t('collaboration.projectAccess.addProject')}
+        </button>
+        <button className="create-workspace-btn" onClick={() => { setProjectLink(emptyProjectLink); setShowCreateWorkspaceModal(true); }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <line x1="12" y1="5" x2="12" y2="19"/>
             <line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
           {t('collaboration.workspacesTab.createWorkspace')}
         </button>
+        </div>
       </div>
 
       <div className="workspaces-grid">
@@ -1474,7 +1507,7 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
             {/* Card content */}
             <div className="workspace-header">
               <div className="workspace-title-section">
-                <div className={`workspace-icon ${workspace.status === 'archived' ? 'tile-amber' : workspace.status === 'deleted' ? 'tile-danger' : workspace.type === 'department' ? 'tile-violet' : ''}`}>
+                <div className={`workspace-icon ${workspace.status === 'archived' ? 'tile-amber' : workspace.status === 'deleted' ? 'tile-danger' : workspace.projectId ? 'tile-violet' : ''}`}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/>
                   </svg>
@@ -1488,7 +1521,9 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
                     {workspace.status && workspace.status !== 'active' && (
                       <span className={`workspace-status ${workspace.status}`}>{workspace.status === 'deleted' ? t('collaboration.groupLifecycle.statusDeleted') : t('collaboration.groupLifecycle.statusArchived')}</span>
                     )}
-                    <span className={`workspace-type ${workspace.type}`}>{workspace.type}</span>
+                    {workspace.projectId && (
+                      <span className="workspace-type project">{t('collaboration.projectAccess.chip', { name: workspace.projectName || t('collaboration.workspaceTypes.project') })}</span>
+                    )}
                     {getEffectiveRole(workspace) && (
                       <span className={`role-chip role-chip--${getEffectiveRole(workspace)}`} title={isSelfElectedSupervisor(workspace) ? t('collaboration.supervisor.tooltipSelf') : t('collaboration.supervisor.tooltipRole')}>
                         {t(`collaboration.roles.${getEffectiveRole(workspace)}`)}{isSelfElectedSupervisor(workspace) ? ` ${t('collaboration.supervisor.selfTag')}` : ''}
@@ -1754,6 +1789,7 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
               <h3>{t('collaboration.createWorkspaceModal.title')}</h3>
               <button onClick={() => {
                 setShowCreateWorkspaceModal(false);
+                setProjectLink(emptyProjectLink);
                 setWorkspaceCreationStep('details');
                 setNewWorkspaceData({
                   name: '',
@@ -1798,16 +1834,24 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>{t('collaboration.createWorkspaceModal.workspaceType')}</label>
+                    <label>{t('collaboration.projectAccess.projectLabel')}</label>
                     <select
-                      value={newWorkspaceData.type}
-                      onChange={(e) => setNewWorkspaceData(prev => ({ ...prev, type: e.target.value as any }))}
+                      value={projectLink.projectId === '__choose' ? '' : projectLink.projectId}
+                      onChange={(e) => {
+                        const project = manageableProjects.find(p => p.id === e.target.value);
+                        setProjectLink(prev => ({ ...prev, projectId: project ? project.id : '', projectName: project ? project.name : '' }));
+                        if (project && !newWorkspaceData.name.trim()) {
+                          setNewWorkspaceData(prev => ({ ...prev, name: project.name }));
+                        }
+                      }}
                       className="form-input"
                     >
-                      <option value="project">{t('collaboration.workspaceTypes.project')}</option>
-                      <option value="department">{t('collaboration.workspaceTypes.department')}</option>
-                      <option value="general">{t('collaboration.workspaceTypes.general')}</option>
+                      <option value="">{t('collaboration.projectAccess.noProject')}</option>
+                      {manageableProjects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
+                    {manageableProjects.length === 0 && (
+                      <p style={{ fontSize: 13, opacity: 0.75, marginTop: 6 }}>{t('collaboration.projectAccess.noProjects')}</p>
+                    )}
                   </div>
                 </div>
               )}
@@ -1816,6 +1860,11 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
               {workspaceCreationStep === 'members' && (
                 <div className="step-content">
                   <h4>{t('collaboration.createWorkspaceModal.step2')}</h4>
+                  {projectLink.projectId && projectLink.projectId !== '__choose' && (
+                    <ProjectAccessFields projectId={projectLink.projectId} value={projectLink.access}
+                      onChange={access => setProjectLink(prev => ({ ...prev, access }))} />
+                  )}
+                  {(!projectLink.projectId || projectLink.projectId === '__choose' || projectLink.access.mode === 'manual') && (<>
                   <div className="form-group">
                     <label>{t('collaboration.createWorkspaceModal.searchUsers')}</label>
 	                    <UserAutocomplete
@@ -1864,6 +1913,7 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
 	                      </div>
 	                    )}
 	                  </div>
+	                  </>)}
 	                </div>
 	              )}
 
@@ -1931,6 +1981,7 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
               <button className="btn-secondary" onClick={() => {
                 if (workspaceCreationStep === 'details') {
                   setShowCreateWorkspaceModal(false);
+                  setProjectLink(emptyProjectLink);
                   setWorkspaceCreationStep('details');
                 } else if (workspaceCreationStep === 'members') {
                   setWorkspaceCreationStep('details');
@@ -2061,18 +2112,12 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
                     maxLength={500}
                   />
                 </div>
-                <div className="form-group">
-                  <label>{t('collaboration.workspaceSettings.workspaceType')}</label>
-                  <select
-                    value={workspaceDetails.type}
-                    onChange={(e) => setWorkspaceDetails(prev => ({ ...prev, type: e.target.value as CollaborationWorkspace['type'] }))}
-                    className="form-input"
-                  >
-                    <option value="project">{t('collaboration.workspaceTypes.project')}</option>
-                    <option value="department">{t('collaboration.workspaceTypes.department')}</option>
-                    <option value="general">{t('collaboration.workspaceTypes.general')}</option>
-                  </select>
-                </div>
+                {selectedWorkspace?.projectId && settingsAccess && (
+                  <>
+                    <p style={{ fontSize: 13, opacity: 0.75 }}>{t('collaboration.projectAccess.chip', { name: selectedWorkspace.projectName || t('collaboration.workspaceTypes.project') })}</p>
+                    <ProjectAccessFields projectId={selectedWorkspace.projectId} value={settingsAccess} onChange={setSettingsAccess} />
+                  </>
+                )}
               </div>
               <div className="step-content">
                 <h4>{t('collaboration.workspaceSettings.preferencesSection')}</h4>

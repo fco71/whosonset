@@ -5,6 +5,9 @@ import {
   computeCredits,
   computeCrewMemberIds,
   buildInviteEmailTemplate,
+  planWorkspaceSync,
+  projectWorkspaceTargets,
+  CAST_DEPARTMENT,
   normalizeEmail,
   sameStringSet
 } from './projectCrewModel';
@@ -75,5 +78,35 @@ describe('projectCrewModel', () => {
     expect(sameStringSet(['b', 'a'], ['a', 'b'])).toBe(true);
     expect(sameStringSet(undefined, [])).toBe(true);
     expect(sameStringSet(['a'], ['a', 'b'])).toBe(false);
+  });
+
+  it('targets the whole crew, or only linked people in chosen departments', () => {
+    const project = { owner_uid: 'owner', crewMemberIds: ['a', 'b', 'c'] };
+    const positions = [
+      { id: '1', kind: 'crew', department: 'Camera', assigneeState: 'linked', assigneeUid: 'a' },
+      { id: '2', kind: 'crew', department: 'Sound', assigneeState: 'linked', assigneeUid: 'b' },
+      { id: '3', kind: 'crew', department: 'Camera', assigneeState: 'invited', assigneeUid: null },
+      { id: '4', kind: 'cast', department: '', title: 'Rosa', assigneeState: 'linked', assigneeUid: 'c' }
+    ];
+    expect(projectWorkspaceTargets({ mode: 'crew', departments: [] }, project, positions)).toEqual(['a', 'b', 'c', 'owner']);
+    expect(projectWorkspaceTargets({ mode: 'departments', departments: ['camera'] }, project, positions)).toEqual(['a']);
+    expect(projectWorkspaceTargets({ mode: 'departments', departments: ['Camera', CAST_DEPARTMENT] }, project, positions)).toEqual(['a', 'c']);
+    expect(projectWorkspaceTargets({ mode: 'manual', departments: [] }, project, positions)).toEqual([]);
+  });
+
+  it('adds missing targets and removes only people the sync itself added', () => {
+    const plan = planWorkspaceSync({
+      target: ['a', 'b', 'owner'],
+      memberIds: ['owner', 'a', 'manual1', 'old'],
+      syncedIds: ['a', 'old'],
+      ownerId: 'owner',
+      manual: false
+    });
+    expect(plan).toEqual({ add: ['b'], remove: ['old'], synced: ['a', 'b'] });
+    // A manually added member who later leaves the crew is never removed by the sync.
+    expect(planWorkspaceSync({ target: [], memberIds: ['owner', 'manual1'], syncedIds: [], ownerId: 'owner', manual: false }).remove).toEqual([]);
+    // Switching to manual stops syncing and keeps everyone.
+    expect(planWorkspaceSync({ target: ['x'], memberIds: ['owner', 'a'], syncedIds: ['a'], ownerId: 'owner', manual: true }))
+      .toEqual({ add: [], remove: [], synced: [] });
   });
 });

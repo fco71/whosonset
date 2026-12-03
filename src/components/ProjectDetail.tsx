@@ -79,7 +79,8 @@ const ProjectDetail: React.FC = () => {
                         updateCount: firestoreData.updateCount || 0,
                         // Server-maintained (functions/src/projectCrew.ts); never written back on save.
                         crewMemberIds: Array.isArray(firestoreData.crewMemberIds) ? firestoreData.crewMemberIds : [],
-                        credits: Array.isArray(firestoreData.credits) ? firestoreData.credits : []
+                        credits: Array.isArray(firestoreData.credits) ? firestoreData.credits : [],
+                        editorIds: Array.isArray(firestoreData.editorIds) ? firestoreData.editorIds : []
                     };
                     setProject(projectWithDefaults);
                     setFormState(projectWithDefaults);
@@ -253,7 +254,7 @@ const ProjectDetail: React.FC = () => {
                 if (updatedData.hasOwnProperty('genre')) delete (updatedData as any).genre;
             }
             // Server-owned crew fields are rejected by firestore.rules if a stale copy is sent back.
-            const { id, owner_uid, ownerId, crewMemberIds, credits, crewMembers, invitedCrewMembers, crewMembersMigratedAt, ...writableData } = updatedData as any;
+            const { id, owner_uid, ownerId, crewMemberIds, credits, crewMembers, invitedCrewMembers, crewMembersMigratedAt, editorIds, ...writableData } = updatedData as any;
             // Ensure posterImageUrl is removed from writableData if it somehow remains
             if (writableData.hasOwnProperty('posterImageUrl')) {
                 delete (writableData as any).posterImageUrl;
@@ -476,7 +477,7 @@ const ProjectDetail: React.FC = () => {
 
                         {/* MODIFICATION 2: Conditional Edit/Suggest Button */}
                         <div className="mt-10 text-center"> {/* Ensures buttons are centered */}
-                            {currentUser && currentUser.uid === project.owner_uid ? (
+                            {currentUser && (currentUser.uid === project.owner_uid || (project.editorIds || []).includes(currentUser.uid)) ? (
                                 <button
                                     onClick={handleEditClick} // This will set isEditing to true
                                     className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-md transition-colors"

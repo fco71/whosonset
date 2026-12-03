@@ -9,6 +9,11 @@ export interface CollaborationWorkspace {
   name: string;
   description: string;
   type: 'project' | 'department' | 'general';
+  // Linked film project (Projects/{projectId}): name shown on cards, and who gets access.
+  // projectSyncedIds is server-owned (people added by the crew/department sync).
+  projectName?: string;
+  projectAccess?: { mode: 'crew' | 'departments' | 'manual'; departments: string[] } | null;
+  projectSyncedIds?: string[];
   members: WorkspaceMember[];
   memberIds?: string[];
   supervisorIds?: string[];

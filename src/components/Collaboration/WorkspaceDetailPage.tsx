@@ -1006,7 +1006,9 @@ const WorkspaceDetailPage: React.FC = () => {
           </div>
         </div>
         <div className="group-meta">
-          <span className="group-type-chip">{t(`collaboration.workspaceTypes.${workspace.type}`, { defaultValue: workspace.type })}</span>
+          {workspace.projectId && (
+            <span className="group-type-chip">{t('collaboration.projectAccess.chip', { name: workspace.projectName || t('collaboration.workspaceTypes.project') })}</span>
+          )}
           {effectiveRole && (
             <span
               className={`role-chip ${selfElected ? 'self-elected' : ''}`}

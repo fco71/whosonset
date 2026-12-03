@@ -4,6 +4,7 @@ import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { defineSecret } from "firebase-functions/params";
 import { EmailService } from "./emailService";
+import { syncProjectWorkspaces } from "./projectWorkspaces";
 import {
   asLinkState,
   buildInviteEmailTemplate,
@@ -52,6 +53,14 @@ const del = () => admin.firestore.FieldValue.delete();
 
 function str(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+// Owner, or a crew member the owner made an editor (Projects.editorIds, server-written).
+export function canManageProject(project: admin.firestore.DocumentData, uid: string): boolean {
+  if (!uid) return false;
+  if (project.owner_uid === uid) return true;
+  const editors = Array.isArray(project.editorIds) ? project.editorIds : [];
+  return editors.includes(uid);
 }
 
 function requireUid(request: { auth?: { uid: string } }): string {
@@ -147,11 +156,17 @@ export async function syncProjectCrew(projectId: string): Promise<void> {
   const crewMemberIds = computeCrewMemberIds(people, legacyCrew);
   const credits = computeCredits(positions);
   const update: Record<string, unknown> = {};
+  // Editors must be on the crew: drop anyone who left or was removed.
+  const editors = Array.isArray(project.editorIds) ? project.editorIds.filter((id: unknown) => typeof id === "string") : [];
+  const keptEditors = editors.filter((id: string) => crewMemberIds.includes(id) && id !== project.owner_uid);
+  if (keptEditors.length !== editors.length) update.editorIds = keptEditors;
   if (!sameStringSet(project.crewMemberIds, crewMemberIds)) update.crewMemberIds = crewMemberIds;
   if (!sameCredits(project.credits, credits)) update.credits = credits;
   if (Object.keys(update).length) {
     update.lastUpdated = now();
     await projectRef.update(update);
+    // Crew or linked positions changed: bring project-linked workspaces in line.
+    if (update.crewMemberIds || update.credits) await syncProjectWorkspaces(projectId);
   }
 }
 
@@ -227,8 +242,8 @@ export const inviteProjectPerson = onCall({ region: REGION, secrets: [smtpUser, 
   if (!wantApp && !wantEmail) throw new HttpsError("invalid-argument", "Choose how to send the invite.");
 
   const project = await loadProject(projectId);
-  if (project.data.owner_uid !== callerId) {
-    throw new HttpsError("permission-denied", "Only the project owner can invite crew.");
+  if (!canManageProject(project.data, callerId)) {
+    throw new HttpsError("permission-denied", "Only the project owner or an editor can invite crew.");
   }
   const peopleRef = project.ref.collection("people");
   const personRef = peopleRef.doc(personId);
@@ -420,8 +435,8 @@ export const cancelProjectInvite = onCall({ region: REGION }, async (request) =>
   const callerId = requireUid(request);
   const { projectId, personId } = requireIds(request.data);
   const project = await loadProject(projectId);
-  if (project.data.owner_uid !== callerId) {
-    throw new HttpsError("permission-denied", "Only the project owner can withdraw invites.");
+  if (!canManageProject(project.data, callerId)) {
+    throw new HttpsError("permission-denied", "Only the project owner or an editor can withdraw invites.");
   }
   const personRef = project.ref.collection("people").doc(personId);
   const inviteRef = db().collection("projectInvites").doc(inviteDocId(projectId, personId));
@@ -453,8 +468,12 @@ export const unlinkProjectPerson = onCall({ region: REGION }, async (request) =>
     const person = snap.data() || {};
     const uid = str(person.linkedUid);
     if (person.linkState !== "linked" || !uid) return "";
-    if (callerId !== ownerId && callerId !== uid) {
-      throw new HttpsError("permission-denied", "Only the owner or that crew member can do this.");
+    if (!canManageProject(project.data, callerId) && callerId !== uid) {
+      throw new HttpsError("permission-denied", "Only the owner, an editor or that crew member can do this.");
+    }
+    // Editors manage crew, but the owner can only be removed by the owner.
+    if (uid === ownerId && callerId !== ownerId) {
+      throw new HttpsError("permission-denied", "Only the owner can remove the owner from the crew.");
     }
     tx.update(personRef, {
       linkState: "unlinked",
@@ -484,6 +503,52 @@ export const unlinkProjectPerson = onCall({ region: REGION }, async (request) =>
   }
   await syncProjectCrew(projectId);
   return { status: linkedUid ? "unlinked" : "not_linked" };
+});
+
+// Owner grants or removes editor rights (manage crew/cast and edit project details) for
+// someone already on the crew.
+export const setProjectEditor = onCall({ region: REGION }, async (request) => {
+  const callerId = requireUid(request);
+  const projectId = str(request.data?.projectId);
+  const targetUid = str(request.data?.uid);
+  const makeEditor = request.data?.editor === true;
+  if (!projectId || !targetUid || projectId.includes("/")) {
+    throw new HttpsError("invalid-argument", "A project and a crew member are required.");
+  }
+  const project = await loadProject(projectId);
+  if (project.data.owner_uid !== callerId) {
+    throw new HttpsError("permission-denied", "Only the project owner can choose editors.");
+  }
+  if (targetUid === callerId) return { status: "owner" };
+  const crew = Array.isArray(project.data.crewMemberIds) ? project.data.crewMemberIds : [];
+  if (makeEditor && !crew.includes(targetUid)) {
+    throw new HttpsError("failed-precondition", "Only people who accepted their invite can be editors.");
+  }
+  const editors = Array.isArray(project.data.editorIds) ? project.data.editorIds : [];
+  if (makeEditor === editors.includes(targetUid)) return { status: "unchanged" };
+  await project.ref.update({
+    editorIds: makeEditor
+      ? admin.firestore.FieldValue.arrayUnion(targetUid)
+      : admin.firestore.FieldValue.arrayRemove(targetUid),
+    lastUpdated: now()
+  });
+  if (makeEditor) {
+    const ownerName = await displayNameFor(callerId, "The producer");
+    const projectName = str(project.data.projectName) || "a project";
+    await notify({
+      userId: targetUid,
+      type: "project_editor_granted",
+      title: "You can now edit a project",
+      body: `${ownerName} made you an editor of ${projectName}: you can manage its crew and cast and edit its details.`,
+      titleKey: "projectCrew.notifications.editor.title",
+      bodyKey: "projectCrew.notifications.editor.body",
+      i18nParams: { owner: ownerName, project: projectName },
+      projectId,
+      senderId: callerId,
+      senderName: ownerName
+    });
+  }
+  return { status: makeEditor ? "editor" : "removed" };
 });
 
 // --- Triggers ----------------------------------------------------------------------------

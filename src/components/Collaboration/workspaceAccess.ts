@@ -143,6 +143,11 @@ export const normalizeWorkspace = (workspaceId: string, data: any): Collaboratio
   return {
     id: workspaceId,
     projectId: data.projectId ?? null,
+    projectName: typeof data.projectName === 'string' ? data.projectName : undefined,
+    projectAccess: data.projectAccess && typeof data.projectAccess === 'object'
+      ? { mode: data.projectAccess.mode, departments: Array.isArray(data.projectAccess.departments) ? data.projectAccess.departments : [] }
+      : null,
+    projectSyncedIds: Array.isArray(data.projectSyncedIds) ? data.projectSyncedIds : [],
     ownerId: data.ownerId,
     name: data.name || 'Untitled Workspace',
     description: data.description || '',
