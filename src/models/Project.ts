@@ -24,6 +24,8 @@ export interface Project {
     crewMembers?: ProjectCrewMember[];
     crewMemberIds?: string[];
     invitedCrewMembers?: ProjectInvitation[];
+    // Server-maintained public credits: linked people who accepted (functions/src/projectCrew.ts).
+    credits?: { uid: string; kind: 'crew' | 'cast'; department: string; title: string; order: number }[];
     
     // New enhanced fields
     hierarchy: ProjectHierarchy;

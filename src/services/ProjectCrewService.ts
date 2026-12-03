@@ -153,14 +153,9 @@ export class ProjectCrewService {
       );
       const snapshot = await getDocs(crewProjectsQuery);
 
-      const projects = snapshot.docs.flatMap(doc => {
-        const projectData = doc.data() as Project;
-        const crewMembers = projectData.crewMembers || [];
-        const isCrewMember = crewMembers.some(
-          member => member.userId === userId && member.status === 'active'
-        );
-        return isCrewMember ? [{ ...projectData, id: doc.id }] : [];
-      });
+      // crewMemberIds is server-maintained (functions/src/projectCrew.ts) from accepted
+      // invites plus still-active legacy crewMembers, so it is the source of truth.
+      const projects = snapshot.docs.map(doc => ({ ...(doc.data() as Project), id: doc.id }));
       
       console.log('[ProjectCrewService] Total crew projects found for user:', projects.length);
       return projects;

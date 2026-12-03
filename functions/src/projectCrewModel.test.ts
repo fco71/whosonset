@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import {
+  assigneeFieldsEqual,
+  assigneeFieldsFor,
+  computeCredits,
+  computeCrewMemberIds,
+  buildInviteEmailTemplate,
+  normalizeEmail,
+  sameStringSet
+} from './projectCrewModel';
+
+describe('projectCrewModel', () => {
+  it('normalizes emails for matching', () => {
+    expect(normalizeEmail('  Ana.Perez@Example.COM ')).toBe('ana.perez@example.com');
+    expect(normalizeEmail(undefined)).toBe('');
+  });
+
+  it('only exposes a uid for linked people', () => {
+    expect(assigneeFieldsFor({ id: 'p', name: 'Ana', linkState: 'invited', invitedUid: 'u1' }))
+      .toEqual({ assigneeName: 'Ana', assigneeState: 'invited', assigneeUid: null });
+    expect(assigneeFieldsFor({ id: 'p', name: 'Ana', linkState: 'linked', linkedUid: 'u1' }))
+      .toEqual({ assigneeName: 'Ana', assigneeState: 'linked', assigneeUid: 'u1' });
+    expect(assigneeFieldsFor(null)).toEqual({ assigneeName: null, assigneeState: null, assigneeUid: null });
+  });
+
+  it('detects when denormalized assignee fields are already current', () => {
+    const fields = assigneeFieldsFor({ id: 'p', name: 'Ana', linkState: 'unlinked' });
+    expect(assigneeFieldsEqual({ id: 'x', assigneeName: 'Ana', assigneeState: 'unlinked', assigneeUid: null }, fields)).toBe(true);
+    expect(assigneeFieldsEqual({ id: 'x', assigneeName: 'Old', assigneeState: 'unlinked' }, fields)).toBe(false);
+  });
+
+  it('derives crewMemberIds from linked people plus active legacy entries only', () => {
+    const ids = computeCrewMemberIds(
+      [
+        { id: 'a', linkState: 'linked', linkedUid: 'u1' },
+        { id: 'b', linkState: 'invited', invitedUid: 'u2' },
+        { id: 'c', linkState: 'unlinked' }
+      ],
+      [{ userId: 'u3', status: 'active' }, { userId: 'u4', status: 'inactive' }]
+    );
+    expect(ids).toEqual(['u1', 'u3']);
+    expect(computeCrewMemberIds([], [])).toEqual([]);
+  });
+
+  it('lists unconfirmed people publicly only as pending, with no name or uid', () => {
+    const credits = computeCredits([
+      { id: '1', kind: 'cast', title: 'Rosa', order: 1, assigneeId: 'a', assigneeState: 'linked', assigneeUid: 'u1', assigneeName: 'Ana' },
+      { id: '2', kind: 'crew', department: 'Camera', title: 'DP', order: 2, assigneeId: 'b', assigneeState: 'unlinked', assigneeUid: null, assigneeName: 'Secret Name' },
+      { id: '3', kind: 'crew', department: 'Direction', title: 'Director', order: 0, assigneeId: 'c', assigneeState: 'linked', assigneeUid: 'u2' },
+      { id: '4', kind: 'crew', title: '1st AD', assigneeId: 'd', assigneeState: 'invited' },
+      { id: '5', kind: 'crew', title: 'Gaffer', assigneeId: null },
+      { id: '6', kind: 'crew', title: 'Grip', assigneeId: 'e', assigneeState: 'declined' }
+    ]);
+    expect(credits).toEqual([
+      { uid: 'u2', kind: 'crew', department: 'Direction', title: 'Director', order: 0 },
+      { uid: '', kind: 'crew', department: '', title: '1st AD', order: 0, pending: true },
+      { uid: '', kind: 'crew', department: 'Camera', title: 'DP', order: 2, pending: true },
+      { uid: 'u1', kind: 'cast', department: '', title: 'Rosa', order: 1 }
+    ]);
+    expect(JSON.stringify(credits)).not.toContain('Secret Name');
+  });
+
+  it('builds an invite email whose join link depends on having an account', () => {
+    const member = buildInviteEmailTemplate(true);
+    const newcomer = buildInviteEmailTemplate(false);
+    expect(member.html).toContain('{{projectUrl}}');
+    expect(newcomer.html).toContain('{{registerUrl}}');
+    expect(newcomer.html).toContain('{{email}}');
+    expect(member.subject).toBe('{{{owner}}} invited you to the crew of {{{project}}}');
+    // HTML uses escaped {{ }} for user values, never raw {{{ }}}.
+    expect(member.html).not.toContain('{{{');
+  });
+
+  it('compares string sets regardless of order', () => {
+    expect(sameStringSet(['b', 'a'], ['a', 'b'])).toBe(true);
+    expect(sameStringSet(undefined, [])).toBe(true);
+    expect(sameStringSet(['a'], ['a', 'b'])).toBe(false);
+  });
+});

@@ -28,7 +28,7 @@ describe('ProjectCrewService.getProjectsForCrewMember', () => {
     firestoreMocks.serverTimestamp.mockReturnValue({ operation: 'serverTimestamp' });
   });
 
-  it('uses the crewMemberIds array index and returns only active memberships', async () => {
+  it('uses the server-maintained crewMemberIds index, including links with no legacy crewMembers entry', async () => {
     firestoreMocks.getDocs.mockResolvedValue({
       docs: [
         {
@@ -40,11 +40,10 @@ describe('ProjectCrewService.getProjectsForCrewMember', () => {
           })
         },
         {
-          id: 'stale-project',
+          id: 'people-project',
           data: () => ({
-            projectName: 'Stale Project',
-            crewMemberIds: ['member-1'],
-            crewMembers: [{ userId: 'member-1', status: 'inactive' }]
+            projectName: 'Linked Via People',
+            crewMemberIds: ['member-1']
           })
         }
       ]
@@ -65,7 +64,7 @@ describe('ProjectCrewService.getProjectsForCrewMember', () => {
     expect(firestoreMocks.getDocs).toHaveBeenCalledWith(
       expect.objectContaining({ parts: expect.any(Array) })
     );
-    expect(projects.map(project => project.id)).toEqual(['active-project']);
+    expect(projects.map(project => project.id)).toEqual(['active-project', 'people-project']);
   });
 
   it('adds accepted invitations to the queryable crewMemberIds field', async () => {

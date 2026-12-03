@@ -1288,11 +1288,106 @@ service cloud.firestore {
     // Public homepage stats (if needed)
     match /Projects/{projectId} {
       allow read: if true; // Allow public reading for homepage statistics
-      allow create: if signedIn() && request.resource.data.owner_uid == request.auth.uid;
+      // Crew access (crewMemberIds), public credits and the legacy crew arrays are
+      // server-owned (functions/src/projectCrew.ts): a client may not grant project
+      // access to accounts that never accepted an invite.
+      allow create: if signedIn() &&
+        request.resource.data.owner_uid == request.auth.uid &&
+        !request.resource.data.keys().hasAny(['credits', 'crewMembers', 'invitedCrewMembers', 'crewMembersMigratedAt']) &&
+        (!('crewMemberIds' in request.resource.data) || request.resource.data.crewMemberIds == []);
       allow update: if signedIn() &&
         resource.data.owner_uid == request.auth.uid &&
-        request.resource.data.owner_uid == resource.data.owner_uid;
+        request.resource.data.owner_uid == resource.data.owner_uid &&
+        !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['crewMemberIds', 'credits', 'crewMembers', 'invitedCrewMembers', 'crewMembersMigratedAt']);
       allow delete: if signedIn() && resource.data.owner_uid == request.auth.uid;
+
+      function isThisProjectOwner() {
+        return signedIn() &&
+          get(/databases/$(database)/documents/Projects/$(projectId)).data.owner_uid == request.auth.uid;
+      }
+
+      function isThisProjectCrew() {
+        let project = get(/databases/$(database)/documents/Projects/$(projectId)).data;
+        return signedIn() &&
+          project.get('crewMemberIds', []) is list &&
+          project.get('crewMemberIds', []).hasAny([request.auth.uid]);
+      }
+
+      function optionalString(data, field, maxLen) {
+        return !(field in data) || data[field] == null ||
+          (data[field] is string && data[field].size() <= maxLen);
+      }
+
+      // Person records (placeholders or linked accounts). Owner-only: they can hold an
+      // email/phone for people who never agreed to be listed. Link state is server-owned.
+      function validPerson(data) {
+        return data.name is string &&
+          data.name.trim().size() >= 1 && data.name.size() <= 120 &&
+          optionalString(data, 'email', 254) &&
+          optionalString(data, 'phone', 40) &&
+          optionalString(data, 'notes', 2000) &&
+          optionalString(data, 'candidateUid', 128) &&
+          (
+            (!('email' in data) || data.email == null || data.email == '')
+              ? (!('emailLower' in data) || data.emailLower == null || data.emailLower == '')
+              : data.emailLower == data.email.trim().lower()
+          );
+      }
+
+      match /people/{personId} {
+        allow read: if isThisProjectOwner();
+        allow create: if isThisProjectOwner() &&
+          request.resource.data.keys().hasOnly(
+            ['name', 'email', 'emailLower', 'phone', 'notes', 'candidateUid', 'linkState', 'createdAt', 'updatedAt', 'createdBy']
+          ) &&
+          request.resource.data.linkState == 'unlinked' &&
+          validPerson(request.resource.data);
+        allow update: if isThisProjectOwner() &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'email', 'emailLower', 'phone', 'notes', 'candidateUid', 'updatedAt']) &&
+          validPerson(request.resource.data);
+        // Linked or invited people are unlinked/withdrawn through callables first.
+        allow delete: if isThisProjectOwner() &&
+          resource.data.get('linkState', 'unlinked') in ['unlinked', 'declined'];
+      }
+
+      // Crew/cast positions. assignee{Name,State,Uid} are denormalized by the server.
+      function validPosition(data) {
+        return data.kind in ['crew', 'cast'] &&
+          data.title is string && data.title.trim().size() >= 1 && data.title.size() <= 120 &&
+          optionalString(data, 'department', 80) &&
+          optionalString(data, 'notes', 2000) &&
+          (!('order' in data) || data.order is number) &&
+          (
+            !('assigneeId' in data) || data.assigneeId == null ||
+            (
+              data.assigneeId is string &&
+              exists(/databases/$(database)/documents/Projects/$(projectId)/people/$(data.assigneeId))
+            )
+          );
+      }
+
+      match /positions/{positionId} {
+        allow read: if isThisProjectOwner() || isThisProjectCrew();
+        allow create: if isThisProjectOwner() &&
+          request.resource.data.keys().hasOnly(
+            ['kind', 'department', 'title', 'order', 'assigneeId', 'notes', 'createdAt', 'updatedAt', 'createdBy']
+          ) &&
+          validPosition(request.resource.data);
+        allow update: if isThisProjectOwner() &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['kind', 'department', 'title', 'order', 'assigneeId', 'notes', 'updatedAt']) &&
+          validPosition(request.resource.data);
+        allow delete: if isThisProjectOwner();
+      }
+    }
+
+    // Project crew invites: written only by functions/src/projectCrew.ts.
+    match /projectInvites/{inviteId} {
+      allow read: if signedIn() &&
+        (resource.data.uid == request.auth.uid || resource.data.ownerId == request.auth.uid);
+      allow write: if false;
     }
 
     // Direct Messages - users can only access their own conversations

@@ -47,6 +47,9 @@ async function main() {
 
   const snapshot = await db.collection('Projects').get();
   const pending = snapshot.docs.flatMap(project => {
+    // Projects on the people/positions model own crewMemberIds server-side
+    // (functions/src/projectCrew.ts); recomputing from legacy crewMembers would revoke access.
+    if (project.data()?.crewMembersMigratedAt) return [];
     const expected = activeCrewMemberIds(project.data() || {});
     const current = stringArray(project.data()?.crewMemberIds);
     return JSON.stringify(expected) === JSON.stringify(current)

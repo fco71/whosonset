@@ -2235,5 +2235,178 @@
     "discoverCrew": "Descubrir crew",
     "hideComments": "Ocultar comentarios",
     "commentsCount": "Comentarios ({{count}})"
+  },
+  "projectCrew": {
+    "title": "Equipo y reparto",
+    "filledCount": "{{filled}} de {{total}} cubiertos",
+    "kind": {
+      "crew": "Equipo",
+      "cast": "Reparto"
+    },
+    "state": {
+      "open": "Vacante",
+      "unlinked": "No está en el sitio",
+      "invited": "Invitado",
+      "linked": "En el equipo",
+      "declined": "Rechazó",
+      "justJoined": "Se acaba de unir",
+      "notInvited": "Sin invitar",
+      "invitedByEmail": "Invitado por correo"
+    },
+    "fields": {
+      "name": "Nombre",
+      "email": "Correo",
+      "emailOptional": "Correo (opcional)",
+      "phone": "Teléfono",
+      "notes": "Notas",
+      "department": "Departamento",
+      "role": "Cargo",
+      "character": "Personaje",
+      "assignee": "Quién",
+      "characterPlaceholder": "Nombre del personaje",
+      "actor": "Actor o actriz",
+      "castTypeOptional": "Tipo de papel (opcional)"
+    },
+    "otherDepartment": "Otro",
+    "unassignedPeople": "Personas sin cargo",
+    "asCharacter": "como {{character}}",
+    "privacyHint": "Solo tú ves los datos de contacto. Las personas que aún no están en el sitio nunca se muestran públicamente.",
+    "inviteTitle": "Vincular a {{name}} con una cuenta",
+    "matchedHint": "Una cuenta con este correo se acaba de unir:",
+    "searchPlaceholder": "Buscar miembros por nombre",
+    "noAccounts": "Ningún miembro coincide. Si aún no está en el sitio, agrega su correo y te avisaremos cuando se una.",
+    "invitedHere": "Te invitaron a unirte al equipo de {{project}}",
+    "invitedToPrefix": "Te invitaron a unirte al equipo de",
+    "invitedAs": "como {{name}}",
+    "confirmRemove": "¿Quitar a {{name}} del equipo? Seguirá en la lista, sin vínculo a una cuenta.",
+    "confirmLeave": "¿Salir del equipo de este proyecto? Se avisará al dueño.",
+    "confirmDeletePosition": "¿Eliminar el cargo \"{{title}}\"?",
+    "confirmDeletePerson": "¿Eliminar a {{name}} de este proyecto?",
+    "actions": {
+      "save": "Guardar",
+      "invite": "Invitar",
+      "sendInvite": "Enviar invitación",
+      "withdraw": "Retirar invitación",
+      "removeFromCrew": "Quitar del equipo",
+      "leave": "Salir del equipo",
+      "accept": "Aceptar",
+      "decline": "Rechazar",
+      "thisIsMe": "Soy yo — vincular a mi cuenta",
+      "editPerson": "Editar a {{name}}",
+      "deletePerson": "Eliminar a {{name}}",
+      "editPosition": "Editar {{title}}",
+      "deletePosition": "Eliminar {{title}}",
+      "assign": "Asignar",
+      "add": "Agregar",
+      "addCrew": "Agregar equipo",
+      "addCast": "Agregar reparto",
+      "resend": "Reenviar",
+      "editContact": "Editar datos de contacto de {{name}}"
+    },
+    "empty": {
+      "crew": "Aún no hay cargos de equipo.",
+      "cast": "Aún no hay reparto."
+    },
+    "errors": {
+      "nameRequired": "Escribe un nombre.",
+      "badEmail": "Escribe un correo válido o déjalo vacío.",
+      "roleRequired": "Escribe el cargo.",
+      "characterRequired": "Escribe el nombre del personaje.",
+      "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
+      "loadFailed": "No se pudo cargar la lista. Recarga para intentarlo de nuevo.",
+      "inviteFailed": "No se pudo enviar la invitación. Inténtalo de nuevo.",
+      "respondFailed": "No se pudo responder a la invitación. Inténtalo de nuevo.",
+      "departmentRequired": "Elige un departamento."
+    },
+    "notifications": {
+      "invite": {
+        "title": "Te invitaron a un equipo",
+        "body": "{{owner}} te invitó a unirte a {{project}}."
+      },
+      "accepted": {
+        "title": "Invitación aceptada",
+        "body": "{{name}} se unió a {{project}}."
+      },
+      "declined": {
+        "title": "Invitación rechazada",
+        "body": "{{name}} rechazó la invitación a {{project}}."
+      },
+      "left": {
+        "title": "Alguien salió del equipo",
+        "body": "{{name}} salió de {{project}}."
+      },
+      "removed": {
+        "title": "Ya no estás en un equipo",
+        "body": "Ya no formas parte del equipo de {{project}}."
+      },
+      "joined": {
+        "title": "Alguien de tu equipo se unió",
+        "body": "{{name}} se acaba de unir a My Film Jobs. ¿Le envías la invitación para {{project}}?"
+      },
+      "joinedInvited": {
+        "title": "Alguien de tu equipo se unió",
+        "body": "{{name}} se unió a My Film Jobs. Tu invitación para {{project}} le está esperando."
+      }
+    },
+    "board": {
+      "done": "Listo",
+      "added": "Se agregó {{title}}.",
+      "addedInvited": "Se agregó {{title}} y se invitó a {{name}}.",
+      "undo": "Deshacer",
+      "addedPlaceholder": "Se agregó {{title}} para {{name}}. Usa Invitar cuando quieras pedírselo."
+    },
+    "who": {
+      "placeholder": "Escribe un nombre",
+      "emptyHint": "Déjalo vacío para mantener el cargo vacante.",
+      "meFallback": "yo",
+      "memberHint": "Está en el sitio. Recibirá una invitación para unirse al equipo.",
+      "newHint": "Aún no está en el sitio. Agrega un correo y te avisaremos cuando se una.",
+      "existingHint": "Ya está en este proyecto.",
+      "onProject": "En este proyecto",
+      "addNew": "Agregar “{{name}}” (aún no está en el sitio)",
+      "clear": "Quitar",
+      "you": "Tú"
+    },
+    "choose": "Elige…",
+    "other": "Otro (escríbelo)",
+    "typeDepartment": "Nombre del departamento",
+    "typeRole": "Nombre del cargo",
+    "pickDepartmentFirst": "Elige primero un departamento",
+    "crewHint": "Agrupado por departamento.",
+    "castHint": "Personajes y quién los interpreta.",
+    "pendingConfirmation": "Pendiente de confirmación",
+    "inviteDialog": {
+      "title": "Invitar a {{name}}",
+      "onSite": "En My Film Jobs",
+      "notOnSite": "Aún no está en My Film Jobs. La invitación va por correo con un enlace para unirse; cuando se registre con este correo, la encontrará en la app.",
+      "change": "Cambiar",
+      "findAccount": "¿Está en el sitio? Busca su cuenta",
+      "noMatch": "Ningún miembro coincide.",
+      "how": "Enviar",
+      "viaApp": "En la app (notificación e invitación en su bandeja)",
+      "viaAppNeedsAccount": "Solo para personas con cuenta.",
+      "viaEmailAccount": "Por correo, a la dirección de su cuenta",
+      "viaEmailAddress": "Por correo",
+      "message": "Nota (opcional)",
+      "messagePlaceholder": "El rodaje es en Santo Domingo, del 10 al 20 de marzo.",
+      "send": "Enviar invitación",
+      "errors": {
+        "noChannel": "Elige al menos una forma de enviarla.",
+        "needEmail": "Escribe su correo para enviar la invitación."
+      },
+      "result": {
+        "app": "Invitación enviada en la app.",
+        "recorded": "Invitación registrada.",
+        "emailSent": "Correo enviado.",
+        "emailThrottled": "Esta vez no se envió correo: ya se envió uno en las últimas 12 horas o llegaste al límite de hoy.",
+        "emailFailed": "No se pudo enviar el correo. Inténtalo más tarde."
+      },
+      "resendTitle": "Reenviar invitación a {{name}}",
+      "lastInvited": "Invitado el {{date}} {{how}}.",
+      "howApp": "a su cuenta",
+      "howEmail": "por correo",
+      "lastEmailed": "Último correo: {{date}}.",
+      "resendHint": "Elige de nuevo cómo enviarla; reenviar en la app manda una nueva notificación, y el correo sale como máximo una vez cada 12 horas."
+    }
   }
 }

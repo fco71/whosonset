@@ -1,0 +1,1179 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { doc, getDoc } from 'firebase/firestore';
+import { Clock, Mail, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { db } from '../../firebase';
+import { useAuth } from '../../contexts/AuthContext';
+import {
+  addPerson,
+  addPosition,
+  cancelInvite,
+  deletePerson,
+  deletePosition,
+  displayStateOf,
+  DisplayState,
+  errorMessage,
+  invitePerson,
+  InviteOptions,
+  InviteResult,
+  PersonInput,
+  PositionInput,
+  PositionKind,
+  ProjectCredit,
+  ProjectPerson,
+  ProjectPosition,
+  subscribePeople,
+  subscribePositions,
+  unlinkPerson,
+  updatePerson,
+  updatePosition
+} from '../../services/projectCrewCastService';
+import { CrewSearchResult, fetchCrewProfilesByIds, searchCrewProfiles } from '../Collaboration/crewSearch';
+import ProjectInviteBanner from './ProjectInviteBanner';
+import {
+  catalogCounts,
+  Lang,
+  langOf,
+  POSITION_CATALOG,
+} from './positionCatalog';
+
+// Crew and cast for a project. Three views:
+//  - owner: people + positions, assign placeholders, invite/withdraw/remove
+//  - crew (in crewMemberIds): read-only sheet from positions, can leave
+//  - everyone else: public credits (linked people who accepted) only
+
+interface ProjectCrewCastProps {
+  project: {
+    id: string;
+    owner_uid: string;
+    crewMemberIds?: string[];
+    credits?: ProjectCredit[];
+  };
+  onAccessChanged?: () => void;
+}
+
+type Profiles = Record<string, CrewSearchResult>;
+
+// First letter of the first two words, ignoring punctuation like "(" or quotes.
+const initialsOf = (name: string) =>
+  name.split(/\s+/).map(part => part.match(/[\p{L}\p{N}]/u)?.[0] || '').filter(Boolean)
+    .slice(0, 2).join('').toUpperCase() || '?';
+
+export const CrewAvatar: React.FC<{ name?: string | null; state: DisplayState; photo?: string; size?: 'sm' | 'md' }> = ({ name, state, photo, size = 'md' }) => {
+  const dims = size === 'sm' ? 'w-7 h-7 text-xs' : 'w-10 h-10 text-sm';
+  const base = `relative flex-none ${dims} rounded-full flex items-center justify-center font-medium`;
+  if (state === 'open') {
+    return (
+      <div className={`${base} border-2 border-dashed border-gray-300 text-gray-400`} aria-hidden="true">
+        <UserPlus className="w-4 h-4" />
+      </div>
+    );
+  }
+  if (state === 'linked') {
+    return (
+      <div className={`${base} bg-blue-100 text-blue-800`} aria-hidden="true">
+        {photo ? <img src={photo} alt="" className="w-10 h-10 rounded-full object-cover" /> : initialsOf(name || '')}
+        <span className="absolute -right-0.5 -bottom-0.5 w-3 h-3 rounded-full bg-green-500 border-2 border-white" />
+      </div>
+    );
+  }
+  if (state === 'invited') {
+    return (
+      <div className={`${base} bg-gray-100 text-gray-500 opacity-80`} aria-hidden="true">
+        {initialsOf(name || '')}
+        <span className="absolute -right-0.5 -bottom-0.5 w-3 h-3 rounded-full bg-amber-400 border-2 border-white" />
+      </div>
+    );
+  }
+  return (
+    <div className={`${base} border-2 border-dashed border-gray-400 text-gray-400 grayscale`} aria-hidden="true">
+      {initialsOf(name || '')}
+    </div>
+  );
+};
+
+const StatePill: React.FC<{ state: DisplayState; matched?: boolean; byEmail?: boolean; member?: boolean }> = ({ state, matched, byEmail, member }) => {
+  const { t } = useTranslation();
+  if (state === 'open') return null;
+  if (matched && (state === 'unlinked' || state === 'declined')) {
+    return <span className="text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700">{t('projectCrew.state.justJoined')}</span>;
+  }
+  if (member && state === 'unlinked') {
+    return <span className="text-xs px-2 py-0.5 rounded bg-gray-100 text-gray-600">{t('projectCrew.state.notInvited')}</span>;
+  }
+  const styles: Record<string, string> = {
+    linked: 'bg-green-50 text-green-700',
+    invited: 'bg-amber-50 text-amber-700',
+    unlinked: 'bg-gray-100 text-gray-600',
+    declined: 'bg-red-50 text-red-700'
+  };
+  return (
+    <span className={`text-xs px-2 py-0.5 rounded inline-flex items-center gap-1 ${styles[state]}`}>
+      {state === 'invited' && <Clock className="w-3 h-3" aria-hidden="true" />}
+      {t(state === 'invited' && byEmail ? 'projectCrew.state.invitedByEmail' : `projectCrew.state.${state}`)}
+    </span>
+  );
+};
+
+// --- Forms -------------------------------------------------------------------------------
+
+const PersonForm: React.FC<{
+  initial?: ProjectPerson;
+  onSave: (input: PersonInput) => Promise<void>;
+  onCancel: () => void;
+}> = ({ initial, onSave, onCancel }) => {
+  const { t } = useTranslation();
+  const [form, setForm] = useState<PersonInput>({
+    name: initial?.name || '', email: initial?.email || '', phone: initial?.phone || '', notes: initial?.notes || ''
+  });
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const emailLocked = !!initial && initial.linkState !== 'unlinked' && initial.linkState !== 'declined';
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name.trim()) { setError(t('projectCrew.errors.nameRequired')); return; }
+    if (form.email && !/^\S+@\S+\.\S+$/.test(form.email.trim())) { setError(t('projectCrew.errors.badEmail')); return; }
+    setSaving(true);
+    try { await onSave(form); } catch (err) { setError(errorMessage(err, t('projectCrew.errors.saveFailed'))); setSaving(false); }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-3 p-4 bg-gray-50 rounded-lg border border-gray-200">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label className="text-sm text-gray-700">{t('projectCrew.fields.name')}
+          <input className="mt-1 w-full border rounded px-3 py-2 text-gray-900" value={form.name}
+            onChange={e => { setForm({ ...form, name: e.target.value }); setError(''); }} maxLength={120} autoFocus />
+        </label>
+        <label className="text-sm text-gray-700">{t('projectCrew.fields.email')}
+          <input type="email" className="mt-1 w-full border rounded px-3 py-2 text-gray-900" value={form.email}
+            disabled={emailLocked}
+            onChange={e => { setForm({ ...form, email: e.target.value }); setError(''); }} maxLength={254}
+            placeholder="ana@example.com" />
+        </label>
+        <label className="text-sm text-gray-700">{t('projectCrew.fields.phone')}
+          <input className="mt-1 w-full border rounded px-3 py-2 text-gray-900" value={form.phone}
+            onChange={e => setForm({ ...form, phone: e.target.value })} maxLength={40} />
+        </label>
+        <label className="text-sm text-gray-700">{t('projectCrew.fields.notes')}
+          <input className="mt-1 w-full border rounded px-3 py-2 text-gray-900" value={form.notes}
+            onChange={e => setForm({ ...form, notes: e.target.value })} maxLength={2000} />
+        </label>
+      </div>
+      <p className="text-xs text-gray-500">{t('projectCrew.privacyHint')}</p>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <div className="flex gap-2 justify-end">
+        <button type="button" onClick={onCancel} className="px-3 py-2 text-sm rounded border border-gray-300 text-gray-700">{t('common.cancel', 'Cancel')}</button>
+        <button type="submit" disabled={saving} className="px-3 py-2 text-sm rounded bg-blue-600 text-white hover:bg-blue-700">{t('projectCrew.actions.save')}</button>
+      </div>
+    </form>
+  );
+};
+
+// Who holds a position: one name box. Matches people already on this project and site
+// members; anything else becomes a placeholder (someone not on the site yet).
+export type WhoChoice =
+  | { type: 'existing'; personId: string; name: string }
+  | { type: 'member'; uid: string; name: string; avatar?: string }
+  | { type: 'new'; name: string; email: string }
+  | { type: 'me'; name: string };
+
+const WhoPicker: React.FC<{
+  value: WhoChoice | null;
+  onChange: (who: WhoChoice | null) => void;
+  people: ProjectPerson[];
+  positionsByPerson: Record<string, string[]>;
+  ownerUid: string;
+  ownerName: string;
+  ownerPhoto?: string;
+  autoFocus?: boolean;
+  onTextChange?: (text: string, exactMember?: WhoChoice | null) => void;
+}> = ({ value, onChange, people, positionsByPerson, ownerUid, ownerName, ownerPhoto, autoFocus, onTextChange }) => {
+  const { t } = useTranslation();
+  const [text, setText] = useState('');
+  const [members, setMembers] = useState<CrewSearchResult[]>([]);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+
+  useEffect(() => {
+    const q = text.trim();
+    if (q.length < 2) { setMembers([]); return; }
+    const timer = setTimeout(() => {
+      searchCrewProfiles(q, { excludeUid: ownerUid }).then(setMembers).catch(() => setMembers([]));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [text, ownerUid]);
+
+  // Tell the form what was typed, and whether it exactly names one site member (used when
+  // Enter is pressed without picking). Kept above the early return: hooks must not be conditional.
+  const typed = text.trim().toLowerCase();
+  const exactMembers = members.filter(m => m.name.trim().toLowerCase() === typed
+    && !people.some(p => p.linkedUid === m.id || p.invitedUid === m.id));
+  const exactMember: WhoChoice | null = typed && exactMembers.length === 1
+    ? { type: 'member', uid: exactMembers[0].id, name: exactMembers[0].name, avatar: exactMembers[0].avatar } : null;
+  const exactMemberId = exactMember?.type === 'member' ? exactMember.uid : '';
+  useEffect(() => { onTextChange?.(text, exactMember); }, [text, exactMemberId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (value) {
+    const hint = value.type === 'member' ? t('projectCrew.who.memberHint')
+      : value.type === 'new' ? t('projectCrew.who.newHint')
+        : value.type === 'me' ? '' : t('projectCrew.who.existingHint');
+    return (
+      <div className="space-y-2">
+        {/* Same 40px height as the dropdowns so the row lines up. */}
+        <div className="h-10 flex items-center gap-2 px-2 rounded border border-gray-300 bg-white">
+          <CrewAvatar size="sm" name={value.name} state={value.type === 'new' ? 'unlinked' : 'linked'}
+            photo={value.type === 'member' ? value.avatar : value.type === 'me' ? ownerPhoto : undefined} />
+          <span className="flex-1 min-w-0 text-sm text-gray-900 truncate">{value.name}</span>
+          {value.type === 'me' && <span className="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">{t('projectCrew.who.you')}</span>}
+          <button type="button" onClick={() => { onChange(null); setText(''); }} aria-label={t('projectCrew.who.clear')}
+            className="p-1 text-gray-400 hover:text-gray-700"><X className="w-4 h-4" /></button>
+        </div>
+        {hint && <p className="text-xs text-gray-500">{hint}</p>}
+        {value.type === 'new' && (
+          <label className="block text-sm text-gray-700">{t('projectCrew.fields.emailOptional')}
+            <input type="email" className="mt-1 w-full h-10 border rounded px-3 text-gray-900" value={value.email}
+              onChange={e => onChange({ ...value, email: e.target.value })} maxLength={254} placeholder="ana@example.com" />
+            <span className="block text-xs text-gray-500 mt-1">{t('projectCrew.privacyHint')}</span>
+          </label>
+        )}
+      </div>
+    );
+  }
+
+  const q = text.trim().toLowerCase();
+  const projectMatches = q ? people.filter(p => p.name.toLowerCase().includes(q)) : [];
+  const linkedUids = new Set(people.map(p => p.linkedUid || p.invitedUid).filter(Boolean));
+  const memberMatches = members.filter(m => !linkedUids.has(m.id));
+  const exact = projectMatches.some(p => p.name.trim().toLowerCase() === q) || memberMatches.some(m => m.name.trim().toLowerCase() === q);
+
+  // One flat list so ↑/↓ + Enter can pick any suggestion.
+  const options: Array<{ key: string; choice: WhoChoice; avatar: React.ReactNode; title: string; sub?: string; you?: boolean }> = [];
+  if (!q || ownerName.toLowerCase().includes(q)) {
+    options.push({ key: 'me', choice: { type: 'me', name: ownerName }, title: ownerName, you: true,
+      avatar: <CrewAvatar size="sm" name={ownerName} state="linked" photo={ownerPhoto} /> });
+  }
+  projectMatches.forEach(p => options.push({
+    key: `p-${p.id}`, choice: { type: 'existing', personId: p.id, name: p.name }, title: p.name,
+    sub: (positionsByPerson[p.id] || []).join(', ') || t('projectCrew.who.onProject'),
+    avatar: <CrewAvatar size="sm" name={p.name} state={p.linkState} />
+  }));
+  memberMatches.forEach(m => options.push({
+    key: `m-${m.id}`, choice: { type: 'member', uid: m.id, name: m.name, avatar: m.avatar }, title: m.name, sub: m.role,
+    avatar: <CrewAvatar size="sm" name={m.name} state="linked" photo={m.avatar} />
+  }));
+  if (q && !exact) {
+    options.push({ key: 'new', choice: { type: 'new', name: text.trim(), email: '' },
+      title: t('projectCrew.who.addNew', { name: text.trim() }),
+      avatar: <CrewAvatar size="sm" name={text} state="unlinked" /> });
+  }
+
+  const pick = (choice: WhoChoice) => { onChange(choice); setOpen(false); setActive(-1); };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setOpen(true);
+      if (!options.length) return;
+      setActive(i => e.key === 'ArrowDown' ? (i + 1) % options.length : (i <= 0 ? options.length - 1 : i - 1));
+    } else if (e.key === 'Enter' && open && active >= 0 && options[active]) {
+      // Enter on a highlighted suggestion picks it; otherwise Enter submits the form and the
+      // typed name is kept (see resolveTypedWho).
+      e.preventDefault();
+      pick(options[active].choice);
+    } else if (e.key === 'Escape') {
+      setOpen(false); setActive(-1);
+    }
+  };
+
+  return (
+    <div className="relative">
+      <input className="w-full h-10 border rounded px-3 text-gray-900 bg-white" value={text} autoFocus={autoFocus}
+        onChange={e => { setText(e.target.value); setOpen(true); setActive(-1); }}
+        onFocus={() => setOpen(true)} onKeyDown={onKeyDown}
+        onBlur={() => setTimeout(() => { setOpen(false); setActive(-1); }, 150)}
+        role="combobox" aria-expanded={open && options.length > 0} aria-autocomplete="list"
+        aria-activedescendant={active >= 0 && options[active] ? `who-opt-${options[active].key}` : undefined}
+        placeholder={t('projectCrew.who.placeholder')} aria-label={t('projectCrew.fields.assignee')} />
+      {open && options.length > 0 && (
+        <ul role="listbox" className="absolute z-20 mt-1 w-full max-h-72 overflow-y-auto rounded border border-gray-200 bg-white shadow-lg">
+          {options.map((option, index) => (
+            <li key={option.key} id={`who-opt-${option.key}`} role="option" aria-selected={index === active}>
+              <button type="button" tabIndex={-1} onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(index)}
+                onClick={() => pick(option.choice)}
+                className={`w-full flex items-center gap-3 px-3 py-2 text-left ${index === active ? 'bg-blue-50' : 'hover:bg-gray-50'}`}>
+                {option.avatar}
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm text-gray-900 truncate">{option.title}</span>
+                  {option.sub && <span className="block text-xs text-gray-500 truncate">{option.sub}</span>}
+                </span>
+                {option.you && <span className="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">{t('projectCrew.who.you')}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-gray-500 mt-1">{t('projectCrew.who.emptyHint')}</p>
+    </div>
+  );
+};
+
+// Enter pressed with a typed name but nothing picked: reuse an exact-name person on this
+// project, else add the name as a placeholder. Never auto-invites a site member.
+export function resolveTypedWho(text: string, people: ProjectPerson[], exactMember?: WhoChoice | null): WhoChoice | null {
+  const name = text.trim();
+  if (!name) return null;
+  const match = people.find(p => p.name.trim().toLowerCase() === name.toLowerCase());
+  if (match) return { type: 'existing', personId: match.id, name: match.name };
+  // Exactly one site member with this name: keep them as the candidate (still not invited).
+  if (exactMember) return exactMember;
+  return { type: 'new', name, email: '' };
+}
+
+const OTHER = '__other';
+const norm = (s: string | null | undefined) => (s || '').trim().toLowerCase();
+const matchesLabel = (label: { en: string; es: string }, value: string) =>
+  norm(label.en) === norm(value) || norm(label.es) === norm(value);
+const CREW_CATALOG = POSITION_CATALOG.filter(d => d.kind === 'crew');
+const CAST_TYPES = POSITION_CATALOG.find(d => d.kind === 'cast')!.positions;
+
+interface FormProps {
+  people: ProjectPerson[];
+  positionsByPerson: Record<string, string[]>;
+  ownerUid: string;
+  ownerName: string;
+  ownerPhoto?: string;
+  focusWho?: boolean;
+  lang: Lang;
+  onSave: (input: PositionInput, who: WhoChoice | null) => Promise<void>;
+  onCancel: () => void;
+}
+
+const fieldClass = 'w-full h-10 border rounded px-3 text-gray-900 bg-white';
+const labelClass = 'block text-sm text-gray-700 mb-1';
+
+// Shared Who state: a picked choice, or whatever was typed when Enter was pressed.
+function useWho(initial: ProjectPosition | undefined, people: ProjectPerson[]) {
+  const initialPerson = initial?.assigneeId ? people.find(p => p.id === initial.assigneeId) : undefined;
+  const [who, setWho] = useState<WhoChoice | null>(
+    initial?.assigneeId ? { type: 'existing', personId: initial.assigneeId, name: initialPerson?.name || initial.assigneeName || '' } : null
+  );
+  const [whoText, setWhoText] = useState('');
+  const [exactMember, setExactMember] = useState<WhoChoice | null>(null);
+  const [whoKey, setWhoKey] = useState(0);
+  return {
+    who, setWho, whoKey,
+    setWhoText: (text: string, member?: WhoChoice | null) => { setWhoText(text); setExactMember(member ?? null); },
+    final: () => who ?? resolveTypedWho(whoText, people, exactMember),
+    reset: () => { setWho(null); setWhoText(''); setExactMember(null); setWhoKey(k => k + 1); }
+  };
+}
+
+const FormButtons: React.FC<{ editing: boolean; saving: boolean; onCancel: () => void }> = ({ editing, saving, onCancel }) => {
+  const { t } = useTranslation();
+  return (
+    <div className="flex gap-2 justify-end mt-3">
+      <button type="button" onClick={onCancel} className="px-3 py-2 text-sm rounded border border-gray-300 text-gray-700 bg-white">
+        {editing ? t('common.cancel', 'Cancel') : t('projectCrew.board.done')}
+      </button>
+      <button type="submit" disabled={saving} className="px-4 py-2 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 inline-flex items-center gap-1">
+        {editing ? t('projectCrew.actions.save') : <><Plus className="w-4 h-4" aria-hidden="true" />{t('projectCrew.actions.add')}</>}
+      </button>
+    </div>
+  );
+};
+
+function badEmail(who: WhoChoice | null): boolean {
+  return who?.type === 'new' && !!who.email && !/^\S+@\S+\.\S+$/.test(who.email.trim());
+}
+
+// Crew: Department ▾ · Position ▾ · Who · Add. "Other…" in either dropdown = type your own.
+const PositionForm: React.FC<FormProps & { initial?: ProjectPosition; counts: Map<string, number> }> = ({
+  initial, counts, people, positionsByPerson, ownerUid, ownerName, ownerPhoto, focusWho, lang, onSave, onCancel
+}) => {
+  const { t } = useTranslation();
+  const startDept = initial ? CREW_CATALOG.find(d => matchesLabel(d.label, initial.department || '')) : undefined;
+  const startPos = startDept && initial ? startDept.positions.find(p => matchesLabel(p.label, initial.title)) : undefined;
+  const [deptId, setDeptId] = useState(initial ? (startDept ? startDept.id : OTHER) : '');
+  const [deptText, setDeptText] = useState(initial && !startDept ? initial.department || '' : '');
+  const [posId, setPosId] = useState(initial ? (startPos ? startPos.id : OTHER) : '');
+  const [posText, setPosText] = useState(initial && !startPos ? initial.title : '');
+  const whoState = useWho(initial, people);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const posRef = React.useRef<HTMLSelectElement>(null);
+
+  const deptIndex = POSITION_CATALOG.findIndex(d => d.id === deptId);
+  const dept = deptIndex >= 0 ? POSITION_CATALOG[deptIndex] : undefined;
+  const posIndex = dept ? dept.positions.findIndex(p => p.id === posId) : -1;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const department = dept ? dept.label[lang] : deptText.trim();
+    const title = posIndex >= 0 ? dept!.positions[posIndex].label[lang] : posText.trim();
+    if (!department) { setError(t('projectCrew.errors.departmentRequired')); return; }
+    if (!title) { setError(t('projectCrew.errors.roleRequired')); return; }
+    const who = whoState.final();
+    if (badEmail(who)) { setError(t('projectCrew.errors.badEmail')); return; }
+    // Catalog positions sort in call-sheet order; custom ones go to the end of their department.
+    const order = !initial && dept ? deptIndex * 100 + (posIndex >= 0 ? posIndex : 99) : undefined;
+    setSaving(true);
+    try {
+      await onSave({ kind: 'crew', department, title, ...(order !== undefined ? { order } : {}) }, who);
+      if (!initial) {
+        // Keep the department for fast entry of the next position.
+        setPosId(''); setPosText(''); whoState.reset();
+        setTimeout(() => posRef.current?.focus(), 0);
+      }
+    } catch (err) {
+      setError(errorMessage(err, t('projectCrew.errors.saveFailed')));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="p-4 bg-gray-50 rounded-lg border border-gray-200">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)] gap-3 items-start">
+        <div>
+          <label className={labelClass} htmlFor="crew-dept">{t('projectCrew.fields.department')}</label>
+          <select id="crew-dept" className={fieldClass} value={deptId} autoFocus={!initial}
+            onChange={e => { setDeptId(e.target.value); setPosId(''); setPosText(''); setError(''); }}>
+            <option value="">{t('projectCrew.choose')}</option>
+            {CREW_CATALOG.map(d => <option key={d.id} value={d.id}>{d.label[lang]}</option>)}
+            <option value={OTHER}>{t('projectCrew.other')}</option>
+          </select>
+          {deptId === OTHER && (
+            <input className={`${fieldClass} mt-2`} value={deptText} onChange={e => { setDeptText(e.target.value); setError(''); }}
+              maxLength={80} placeholder={t('projectCrew.typeDepartment')} aria-label={t('projectCrew.typeDepartment')} autoFocus />
+          )}
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="crew-pos">{t('projectCrew.fields.role')}</label>
+          {dept ? (
+            <select id="crew-pos" ref={posRef} className={fieldClass} value={posId} onChange={e => { setPosId(e.target.value); setError(''); }}>
+              <option value="">{t('projectCrew.choose')}</option>
+              {dept.positions.map(p => (
+                <option key={p.id} value={p.id}>{p.label[lang]}{counts.get(p.id) ? ` ✓${counts.get(p.id)! > 1 ? ` ×${counts.get(p.id)}` : ''}` : ''}</option>
+              ))}
+              <option value={OTHER}>{t('projectCrew.other')}</option>
+            </select>
+          ) : (
+            <input id="crew-pos" className={fieldClass} value={posText} disabled={!deptId}
+              onChange={e => { setPosText(e.target.value); setPosId(OTHER); setError(''); }} maxLength={120}
+              placeholder={deptId ? t('projectCrew.typeRole') : t('projectCrew.pickDepartmentFirst')} />
+          )}
+          {dept && posId === OTHER && (
+            <input className={`${fieldClass} mt-2`} value={posText} onChange={e => { setPosText(e.target.value); setError(''); }}
+              maxLength={120} placeholder={t('projectCrew.typeRole')} aria-label={t('projectCrew.typeRole')} autoFocus />
+          )}
+        </div>
+        <div className="md:col-span-2 lg:col-span-1">
+          <span className={labelClass}>{t('projectCrew.fields.assignee')}</span>
+          <WhoPicker key={whoState.whoKey} value={whoState.who} onChange={w => { whoState.setWho(w); setError(''); }} people={people}
+            positionsByPerson={positionsByPerson} ownerUid={ownerUid} ownerName={ownerName} ownerPhoto={ownerPhoto}
+            autoFocus={focusWho} onTextChange={whoState.setWhoText} />
+        </div>
+      </div>
+      {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
+      <FormButtons editing={!!initial} saving={saving} onCancel={onCancel} />
+    </form>
+  );
+};
+
+// Cast: Character · Actor (Who) · optional role type. Only the character is required.
+const CastForm: React.FC<FormProps & { initial?: ProjectPosition }> = ({
+  initial, people, positionsByPerson, ownerUid, ownerName, ownerPhoto, focusWho, lang, onSave, onCancel
+}) => {
+  const { t } = useTranslation();
+  const startType = initial ? CAST_TYPES.find(p => matchesLabel(p.label, initial.department || '')) : undefined;
+  const [character, setCharacter] = useState(initial?.title || '');
+  const [typeId, setTypeId] = useState(startType ? startType.id : (initial?.department ? OTHER : ''));
+  const [typeText, setTypeText] = useState(initial && !startType ? initial.department || '' : '');
+  const whoState = useWho(initial, people);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const characterRef = React.useRef<HTMLInputElement>(null);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!character.trim()) { setError(t('projectCrew.errors.characterRequired')); return; }
+    const who = whoState.final();
+    if (badEmail(who)) { setError(t('projectCrew.errors.badEmail')); return; }
+    const type = CAST_TYPES.find(p => p.id === typeId);
+    const department = type ? type.label[lang] : typeId === OTHER ? typeText.trim() : '';
+    setSaving(true);
+    try {
+      await onSave({ kind: 'cast', department, title: character.trim() }, who);
+      if (!initial) {
+        setCharacter(''); whoState.reset();
+        setTimeout(() => characterRef.current?.focus(), 0);
+      }
+    } catch (err) {
+      setError(errorMessage(err, t('projectCrew.errors.saveFailed')));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="p-4 bg-gray-50 rounded-lg border border-gray-200">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.8fr)] gap-3 items-start">
+        <div>
+          <label className={labelClass} htmlFor="cast-character">{t('projectCrew.fields.character')}</label>
+          <input id="cast-character" ref={characterRef} className={fieldClass} value={character} autoFocus={!focusWho}
+            onChange={e => { setCharacter(e.target.value); setError(''); }} maxLength={120}
+            placeholder={t('projectCrew.fields.characterPlaceholder')} />
+        </div>
+        <div>
+          <span className={labelClass}>{t('projectCrew.fields.actor')}</span>
+          <WhoPicker key={whoState.whoKey} value={whoState.who} onChange={w => { whoState.setWho(w); setError(''); }} people={people}
+            positionsByPerson={positionsByPerson} ownerUid={ownerUid} ownerName={ownerName} ownerPhoto={ownerPhoto}
+            autoFocus={focusWho} onTextChange={whoState.setWhoText} />
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="cast-type">{t('projectCrew.fields.castTypeOptional')}</label>
+          <select id="cast-type" className={fieldClass} value={typeId} onChange={e => setTypeId(e.target.value)}>
+            <option value="">—</option>
+            {CAST_TYPES.map(p => <option key={p.id} value={p.id}>{p.label[lang]}</option>)}
+            <option value={OTHER}>{t('projectCrew.other')}</option>
+          </select>
+          {typeId === OTHER && (
+            <input className={`${fieldClass} mt-2`} value={typeText} onChange={e => setTypeText(e.target.value)} maxLength={80}
+              aria-label={t('projectCrew.fields.castTypeOptional')} autoFocus />
+          )}
+        </div>
+      </div>
+      {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
+      <FormButtons editing={!!initial} saving={saving} onCancel={onCancel} />
+    </form>
+  );
+};
+
+// Invite a person: choose the account (if any), how to send (app and/or email), and an
+// optional note. People without an account can only be invited by email.
+const InviteDialog: React.FC<{
+  person: ProjectPerson;
+  ownerUid: string;
+  onSend: (options: InviteOptions, emailForPlaceholder?: string) => Promise<InviteResult>;
+  onClose: () => void;
+}> = ({ person, ownerUid, onSend, onClose }) => {
+  const { t } = useTranslation();
+  const knownUid = person.invitedUid || person.candidateUid || person.matchedUid || '';
+  const [accountUid, setAccountUid] = useState(knownUid);
+  const [account, setAccount] = useState<CrewSearchResult | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [queryText, setQueryText] = useState(person.name);
+  const [results, setResults] = useState<CrewSearchResult[]>([]);
+  const [email, setEmail] = useState(person.email || person.invitedEmail || '');
+  // Resending: start from how it went last time (email again only if it was emailed).
+  const resending = person.linkState === 'invited';
+  const [viaApp, setViaApp] = useState(true);
+  const [viaEmail, setViaEmail] = useState(!knownUid || (resending && !!person.lastInviteEmailAt));
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState('');
+
+  useEffect(() => {
+    if (!accountUid) { setAccount(null); return; }
+    fetchCrewProfilesByIds([accountUid]).then(([p]) => setAccount(p || null)).catch(() => setAccount(null));
+  }, [accountUid]);
+
+  useEffect(() => {
+    if (!searching) return;
+    const q = queryText.trim();
+    if (q.length < 2) { setResults([]); return; }
+    const timer = setTimeout(() => {
+      searchCrewProfiles(q, { excludeUid: ownerUid }).then(setResults).catch(() => setResults([]));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [queryText, ownerUid, searching]);
+
+  const hasAccount = !!accountUid;
+  const app = hasAccount && viaApp;
+  const sendEmail = viaEmail || !hasAccount;
+
+  const send = async () => {
+    setError('');
+    if (!app && !sendEmail) { setError(t('projectCrew.inviteDialog.errors.noChannel')); return; }
+    if (!hasAccount && !/^\S+@\S+\.\S+$/.test(email.trim())) { setError(t('projectCrew.inviteDialog.errors.needEmail')); return; }
+    setBusy(true);
+    try {
+      const res = await onSend(
+        { uid: accountUid || undefined, app, email: sendEmail, message: message.trim() || undefined },
+        hasAccount ? undefined : email.trim()
+      );
+      const emailNote = res.email === 'sent' ? 'emailSent' : res.email === 'throttled' ? 'emailThrottled'
+        : res.email === 'failed' ? 'emailFailed' : '';
+      if (res.status === 'not_sent') {
+        // Nobody to reach in the app and the email didn't go out: nothing was recorded.
+        setError(t(`projectCrew.inviteDialog.result.${emailNote || 'emailFailed'}`));
+        return;
+      }
+      setResult([
+        t(app ? 'projectCrew.inviteDialog.result.app' : 'projectCrew.inviteDialog.result.recorded'),
+        emailNote ? t(`projectCrew.inviteDialog.result.${emailNote}`) : ''
+      ].filter(Boolean).join(' '));
+    } catch (err) {
+      setError(errorMessage(err, t('projectCrew.errors.inviteFailed')));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const box = 'p-4 bg-gray-50 rounded-lg border border-gray-200 space-y-4';
+  if (result) {
+    return (
+      <div className={box} role="status">
+        <p className="text-sm text-gray-900">{result}</p>
+        <div className="flex justify-end">
+          <button type="button" onClick={onClose} className="px-3 py-2 text-sm rounded bg-blue-600 text-white hover:bg-blue-700">{t('projectCrew.board.done')}</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={box}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-gray-900">
+            {t(resending ? 'projectCrew.inviteDialog.resendTitle' : 'projectCrew.inviteDialog.title', { name: person.name })}
+          </p>
+          {resending && (
+            <p className="text-xs text-gray-500 mt-0.5">
+              {[
+                person.invitedAt ? t('projectCrew.inviteDialog.lastInvited', { date: person.invitedAt.toDate().toLocaleDateString(), how: t(person.invitedUid ? 'projectCrew.inviteDialog.howApp' : 'projectCrew.inviteDialog.howEmail') }) : '',
+                person.lastInviteEmailAt ? t('projectCrew.inviteDialog.lastEmailed', { date: person.lastInviteEmailAt.toDate().toLocaleString() }) : ''
+              ].filter(Boolean).join(' ')}
+              {' '}{t('projectCrew.inviteDialog.resendHint')}
+            </p>
+          )}
+        </div>
+        <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className="text-gray-400 hover:text-gray-600"><X className="w-4 h-4" /></button>
+      </div>
+
+      {/* Who receives it */}
+      {searching ? (
+        <div className="space-y-2">
+          <input className={fieldClass} value={queryText} autoFocus onChange={e => setQueryText(e.target.value)}
+            placeholder={t('projectCrew.searchPlaceholder')} aria-label={t('projectCrew.searchPlaceholder')} />
+          <ul className="max-h-56 overflow-y-auto divide-y divide-gray-100 bg-white rounded border border-gray-200">
+            {results.map(r => (
+              <li key={r.id}>
+                <button type="button" onClick={() => { setAccountUid(r.id); setSearching(false); setViaApp(true); setViaEmail(false); }}
+                  className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-50">
+                  <CrewAvatar size="sm" name={r.name} state="linked" photo={r.avatar} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm text-gray-900 truncate">{r.name}</span>
+                    <span className="block text-xs text-gray-500 truncate">{r.role}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+            {queryText.trim().length >= 2 && results.length === 0 && (
+              <li className="px-3 py-2 text-xs text-gray-500">{t('projectCrew.inviteDialog.noMatch')}</li>
+            )}
+          </ul>
+          <button type="button" onClick={() => setSearching(false)} className="text-sm text-blue-700 hover:underline">{t('common.cancel', 'Cancel')}</button>
+        </div>
+      ) : hasAccount ? (
+        <div className="flex items-center gap-3 p-2 rounded border border-gray-200 bg-white">
+          <CrewAvatar size="sm" name={account?.name || person.name} state="linked" photo={account?.avatar} />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm text-gray-900 truncate">{account?.name || person.name}</p>
+            <p className="text-xs text-gray-500">{t('projectCrew.inviteDialog.onSite')}</p>
+          </div>
+          <button type="button" onClick={() => setSearching(true)} className="text-sm text-blue-700 hover:underline">{t('projectCrew.inviteDialog.change')}</button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-xs text-gray-500">{t('projectCrew.inviteDialog.notOnSite')}</p>
+          <label className={labelClass}>{t('projectCrew.fields.email')}
+            <input type="email" className={`${fieldClass} mt-1`} value={email} onChange={e => { setEmail(e.target.value); setError(''); }}
+              maxLength={254} placeholder="ana@example.com" />
+          </label>
+          <button type="button" onClick={() => setSearching(true)} className="text-sm text-blue-700 hover:underline">{t('projectCrew.inviteDialog.findAccount')}</button>
+        </div>
+      )}
+
+      {/* How */}
+      {!searching && (
+        <>
+          <fieldset className="space-y-2">
+            <legend className="text-sm text-gray-700 mb-1">{t('projectCrew.inviteDialog.how')}</legend>
+            <label className={`flex items-start gap-2 text-sm ${hasAccount ? 'text-gray-900' : 'text-gray-400'}`}>
+              <input type="checkbox" className="mt-0.5" checked={app} disabled={!hasAccount} onChange={e => setViaApp(e.target.checked)} />
+              <span>{t('projectCrew.inviteDialog.viaApp')}
+                {!hasAccount && <span className="block text-xs">{t('projectCrew.inviteDialog.viaAppNeedsAccount')}</span>}
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm text-gray-900">
+              <input type="checkbox" className="mt-0.5" checked={sendEmail} disabled={!hasAccount} onChange={e => setViaEmail(e.target.checked)} />
+              <span>{t(hasAccount ? 'projectCrew.inviteDialog.viaEmailAccount' : 'projectCrew.inviteDialog.viaEmailAddress')}</span>
+            </label>
+          </fieldset>
+          <label className={labelClass}>{t('projectCrew.inviteDialog.message')}
+            <textarea className="mt-1 w-full border rounded px-3 py-2 text-gray-900 bg-white" rows={2} maxLength={500}
+              value={message} onChange={e => setMessage(e.target.value)} placeholder={t('projectCrew.inviteDialog.messagePlaceholder')} />
+          </label>
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose} className="px-3 py-2 text-sm rounded border border-gray-300 text-gray-700 bg-white">{t('common.cancel', 'Cancel')}</button>
+            <button type="button" disabled={busy} onClick={send} className="px-4 py-2 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 inline-flex items-center gap-1">
+              <Mail className="w-4 h-4" aria-hidden="true" />{t('projectCrew.inviteDialog.send')}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
+// --- Main --------------------------------------------------------------------------------
+
+const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChanged }) => {
+  const { t, i18n } = useTranslation();
+  const lang = langOf(i18n.language);
+  const { currentUser } = useAuth();
+  const uid = currentUser?.uid || '';
+  const isOwner = !!uid && uid === project.owner_uid;
+  const isCrew = !!uid && (project.crewMemberIds || []).includes(uid);
+  const canSeeSheet = isOwner || isCrew;
+
+  const [people, setPeople] = useState<ProjectPerson[]>([]);
+  const [positions, setPositions] = useState<ProjectPosition[]>([]);
+  const [profiles, setProfiles] = useState<Profiles>({});
+  const [loading, setLoading] = useState(canSeeSheet);
+  const [error, setError] = useState('');
+  const [mode, setMode] = useState<
+    { type: 'none' } | { type: 'addCrew' } | { type: 'addCast' } | { type: 'editPosition'; id: string; assign?: boolean } |
+    { type: 'editPerson'; id: string; at: string } | { type: 'invite'; id: string; at: string }
+  >({ type: 'none' });
+  // Position board: chips add open positions in one click; the form is only for cast
+  // (character name) and custom positions.
+  const [notice, setNotice] = useState('');
+  const [tab, setTab] = useState<PositionKind>('crew');
+  const [lastAddedId, setLastAddedId] = useState('');
+  const [lastAddedPersonId, setLastAddedPersonId] = useState('');
+
+  useEffect(() => {
+    if (!canSeeSheet) return;
+    setLoading(true);
+    const fail = (err: Error) => { console.error('[ProjectCrewCast]', err); setError(t('projectCrew.errors.loadFailed')); setLoading(false); };
+    const unsubs = [subscribePositions(project.id, data => { setPositions(data); setLoading(false); }, fail)];
+    if (isOwner) unsubs.push(subscribePeople(project.id, setPeople, fail));
+    return () => unsubs.forEach(u => u());
+  }, [project.id, isOwner, canSeeSheet, t]);
+
+  // Resolve photos/names for linked accounts (sheet) or credited accounts (public view).
+  const linkedUids = useMemo(() => {
+    const ids = canSeeSheet
+      ? positions.map(p => p.assigneeUid).filter(Boolean) as string[]
+      : (project.credits || []).map(c => c.uid).filter(Boolean);
+    return Array.from(new Set(ids)).sort();
+  }, [canSeeSheet, positions, project.credits]);
+
+  useEffect(() => {
+    if (linkedUids.length === 0) return;
+    let cancelled = false;
+    const load = async (): Promise<CrewSearchResult[]> => {
+      if (uid) return fetchCrewProfilesByIds(linkedUids);
+      // Signed-out visitors can read published profiles only.
+      const snaps = await Promise.all(linkedUids.map(id => getDoc(doc(db, 'crewProfiles', id)).catch(() => null)));
+      return snaps.flatMap(s => {
+        if (!s?.exists()) return [];
+        const d = s.data() as Record<string, any>;
+        return [{ id: s.id, name: d.name || d.displayName || '', email: '', avatar: d.profileImageUrl || d.avatarUrl }];
+      });
+    };
+    load().then(list => {
+      if (cancelled) return;
+      setProfiles(prev => ({ ...prev, ...Object.fromEntries(list.map(p => [p.id, p])) }));
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [linkedUids, uid]);
+
+  const peopleById = useMemo(() => Object.fromEntries(people.map(p => [p.id, p])), [people]);
+  const assignedIds = useMemo(() => new Set(positions.map(p => p.assigneeId).filter(Boolean)), [positions]);
+  const unassignedPeople = people.filter(p => !assignedIds.has(p.id));
+
+  const run = useCallback(async (fn: () => Promise<unknown>, fallbackKey: string, after?: () => void) => {
+    setError('');
+    try { await fn(); after?.(); } catch (err) { setError(errorMessage(err, t(fallbackKey))); }
+  }, [t]);
+
+  const counts = useMemo(() => catalogCounts(positions), [positions]);
+
+  const closeBoard = () => { setMode({ type: 'none' }); setNotice(''); setLastAddedId(''); };
+
+  const ownerName = currentUser?.displayName || currentUser?.email?.split('@')[0] || t('projectCrew.who.meFallback');
+  const ownerPhoto = currentUser?.photoURL || undefined;
+  const positionsByPerson = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    positions.forEach(p => { if (p.assigneeId) (map[p.assigneeId] = map[p.assigneeId] || []).push(p.title); });
+    return map;
+  }, [positions]);
+
+  // Turn the name-box choice into a person id. Nobody is invited here: a picked member is
+  // saved as a placeholder that remembers their account (candidateUid) so the Invite button
+  // can target it later. "Me" links the owner straight away.
+  const resolveWho = async (who: WhoChoice | null): Promise<{ assigneeId: string | null; linkSelf?: boolean; created?: boolean }> => {
+    if (!who) return { assigneeId: null };
+    if (who.type === 'existing') return { assigneeId: who.personId };
+    if (who.type === 'new') return { assigneeId: await addPerson(project.id, uid, { name: who.name, email: who.email }), created: true };
+    const targetUid = who.type === 'me' ? uid : who.uid;
+    const already = people.find(p => p.linkedUid === targetUid || p.invitedUid === targetUid || p.candidateUid === targetUid);
+    if (already) return { assigneeId: already.id };
+    const personId = await addPerson(project.id, uid, { name: who.name, candidateUid: who.type === 'member' ? who.uid : null });
+    return { assigneeId: personId, linkSelf: who.type === 'me', created: who.type === 'member' };
+  };
+
+  // Save a typed email onto a placeholder first (the server sends to the stored address).
+  const sendInvite = async (person: ProjectPerson, options: InviteOptions, email?: string): Promise<InviteResult> => {
+    if (email && email !== (person.email || '')) {
+      await updatePerson(project.id, person.id, { name: person.name, email, phone: person.phone, notes: person.notes });
+    }
+    const res = await invitePerson(project.id, person.id, options);
+    return res;
+  };
+
+  const savePosition = async (input: PositionInput, who: WhoChoice | null, positionId?: string) => {
+    const { assigneeId, linkSelf, created } = await resolveWho(who);
+    const savedTitle = input.title;
+    if (positionId) {
+      await updatePosition(project.id, positionId, { ...input, assigneeId });
+      setMode({ type: 'none' });
+    } else {
+      const id = await addPosition(project.id, uid, { ...input, assigneeId });
+      setLastAddedId(id);
+      setLastAddedPersonId(created && assigneeId ? assigneeId : '');
+    }
+    if (assigneeId && linkSelf) {
+      // The owner already has access, so no page reload (it would close the add row).
+      await invitePerson(project.id, assigneeId, { uid, app: true, email: false });
+    }
+    setNotice(t(who && who.type !== 'me' ? 'projectCrew.board.addedPlaceholder' : 'projectCrew.board.added',
+      { title: savedTitle, name: who?.name || '' }));
+  };
+
+  const undoLastAdd = () => {
+    const id = lastAddedId;
+    const personId = lastAddedPersonId;
+    setLastAddedId('');
+    setLastAddedPersonId('');
+    setNotice('');
+    if (!id) return;
+    run(async () => {
+      await deletePosition(project.id, id);
+      // Also drop a person created in that same step, unless they hold another position.
+      const holdsOther = positions.some(p => p.id !== id && p.assigneeId === personId);
+      if (personId && !holdsOther) await deletePerson(project.id, personId);
+    }, 'projectCrew.errors.saveFailed');
+  };
+
+  // --- Public credits view ---
+  if (!canSeeSheet) {
+    // Accepted people by name; assigned-but-unconfirmed positions show only as pending.
+    const credits = (project.credits || []).filter(c => c.pending || profiles[c.uid]?.name);
+    if (credits.length === 0) {
+      return uid ? <ProjectInviteBanner projectId={project.id} onAccepted={onAccessChanged} standalone /> : null;
+    }
+    return (
+      <section className="bg-white rounded-lg border border-gray-200 p-6" aria-labelledby="crew-cast-heading">
+        {uid && <ProjectInviteBanner projectId={project.id} onAccepted={onAccessChanged} />}
+        <h3 id="crew-cast-heading" className="text-lg font-semibold text-gray-900 mb-4">{t('projectCrew.title')}</h3>
+        <ul className="divide-y divide-gray-100">
+          {credits.map((c, i) => (
+            <li key={`${c.uid || 'pending'}-${c.title}-${i}`} className="flex items-center gap-3 py-2">
+              {c.pending ? <CrewAvatar name="" state="unlinked" /> : <CrewAvatar name={profiles[c.uid]?.name} state="linked" photo={profiles[c.uid]?.avatar} />}
+              <div>
+                {c.pending ? (
+                  <p className="text-sm text-gray-500 italic">{t('projectCrew.pendingConfirmation')}</p>
+                ) : (
+                  <Link to={`/resume/${c.uid}`} className="text-sm font-medium text-gray-900 hover:underline">{profiles[c.uid]?.name}</Link>
+                )}
+                <p className="text-xs text-gray-500">{c.kind === 'cast' ? t('projectCrew.asCharacter', { character: c.title }) : c.title}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  const sections: Array<{ key: string; label: string; items: ProjectPosition[] }> = [];
+  const crew = positions.filter(p => p.kind !== 'cast');
+  const departments = Array.from(new Set(crew.map(p => p.department || t('projectCrew.otherDepartment'))));
+  departments.forEach(dep => sections.push({ key: `crew-${dep}`, label: dep, items: crew.filter(p => (p.department || t('projectCrew.otherDepartment')) === dep) }));
+  const cast = positions.filter(p => p.kind === 'cast');
+
+  const filled = positions.filter(p => p.assigneeId).length;
+
+  const renderPersonActions = (person: ProjectPerson, at: string) => {
+    if (!isOwner) return null;
+    const state = person.linkState;
+    return (
+      <div className="flex flex-wrap items-center gap-2 justify-end">
+        {(state === 'unlinked' || state === 'declined') && (
+          <button type="button" onClick={() => setMode({ type: 'invite', id: person.id, at })}
+            className="px-2.5 py-1 text-xs rounded border border-blue-300 text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1">
+            <Mail className="w-3 h-3" aria-hidden="true" />{t(person.matchedUid ? 'projectCrew.actions.sendInvite' : 'projectCrew.actions.invite')}
+          </button>
+        )}
+        {state === 'invited' && (
+          <>
+            <button type="button" onClick={() => setMode({ type: 'invite', id: person.id, at })}
+              className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">{t('projectCrew.actions.resend')}</button>
+            <button type="button" onClick={() => run(() => cancelInvite(project.id, person.id), 'projectCrew.errors.saveFailed')}
+              className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">{t('projectCrew.actions.withdraw')}</button>
+          </>
+        )}
+        {state === 'linked' && (
+          <button type="button" onClick={() => {
+            if (window.confirm(t('projectCrew.confirmRemove', { name: person.name }))) {
+              run(() => unlinkPerson(project.id, person.id), 'projectCrew.errors.saveFailed', onAccessChanged);
+            }
+          }} className="px-2.5 py-1 text-xs rounded border border-red-200 text-red-700 hover:bg-red-50">{t('projectCrew.actions.removeFromCrew')}</button>
+        )}
+        {at === 'unassigned' && (
+          <button type="button" onClick={() => setMode({ type: 'editPerson', id: person.id, at })} aria-label={t('projectCrew.actions.editPerson', { name: person.name })}
+            className="p-1 text-gray-400 hover:text-gray-700"><Pencil className="w-4 h-4" /></button>
+        )}
+      </div>
+    );
+  };
+
+  const formProps = {
+    people, lang, positionsByPerson, ownerUid: uid, ownerName, ownerPhoto,
+    onCancel: () => setMode({ type: 'none' })
+  };
+
+  const renderPosition = (position: ProjectPosition) => {
+    const state = displayStateOf(position);
+    const person = position.assigneeId ? peopleById[position.assigneeId] : undefined;
+    const name = position.assigneeName || person?.name;
+    const profile = position.assigneeUid ? profiles[position.assigneeUid] : undefined;
+    const isMe = !!uid && position.assigneeUid === uid;
+    const muted = state === 'unlinked' || state === 'invited' || state === 'declined';
+
+    if (mode.type === 'editPosition' && mode.id === position.id) {
+      return (
+        <li key={position.id} className="py-2">
+          {position.kind === 'cast' ? (
+            <CastForm initial={position} {...formProps} focusWho={mode.assign}
+              onSave={(input, who) => savePosition(input, who, position.id)} />
+          ) : (
+            <PositionForm initial={position} counts={counts} {...formProps} focusWho={mode.assign}
+              onSave={(input, who) => savePosition(input, who, position.id)} />
+          )}
+          {person && (
+            <button type="button" onClick={() => setMode({ type: 'editPerson', id: person.id, at: position.id })}
+              className="mt-2 text-sm text-blue-700 hover:underline">
+              {t('projectCrew.actions.editContact', { name: person.name })}
+            </button>
+          )}
+        </li>
+      );
+    }
+
+    return (
+      <li key={position.id} className="py-2.5">
+        <div className="flex items-center gap-3">
+          <CrewAvatar name={name} state={state} photo={profile?.avatar} />
+          <div className="flex-1 min-w-0">
+            {state === 'open' ? (
+              <p className="text-sm text-gray-400">{t('projectCrew.state.open')}</p>
+            ) : state === 'linked' && position.assigneeUid ? (
+              <Link to={`/resume/${position.assigneeUid}`} className="text-sm font-medium text-gray-900 hover:underline">{profile?.name || name}</Link>
+            ) : (
+              <p className={`text-sm font-medium ${muted ? 'text-gray-500' : 'text-gray-900'}`}>{name}</p>
+            )}
+            <p className="text-xs text-gray-500 truncate">
+              {position.kind === 'cast' ? t('projectCrew.asCharacter', { character: position.title }) : position.title}
+              {position.kind === 'cast' && position.department && (
+                <span className="ml-2 px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">{position.department}</span>
+              )}
+            </p>
+          </div>
+          <StatePill state={state} matched={!!person?.matchedUid} member={!!person?.candidateUid} byEmail={!!person?.invitedEmail && !person?.invitedUid} />
+          {isOwner && state === 'open' && (
+            <button type="button" onClick={() => setMode({ type: 'editPosition', id: position.id, assign: true })}
+              className="px-2.5 py-1 text-xs rounded border border-blue-300 text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1">
+              <UserPlus className="w-3 h-3" aria-hidden="true" />{t('projectCrew.actions.assign')}
+            </button>
+          )}
+          {isOwner && person && renderPersonActions(person, position.id)}
+          {isOwner && (
+            <div className="flex items-center">
+              <button type="button" onClick={() => setMode({ type: 'editPosition', id: position.id })}
+                aria-label={t('projectCrew.actions.editPosition', { title: position.title })} className="p-1 text-gray-400 hover:text-gray-700">
+                <Pencil className="w-4 h-4" />
+              </button>
+              <button type="button" onClick={() => {
+                if (window.confirm(t('projectCrew.confirmDeletePosition', { title: position.title }))) {
+                  run(() => deletePosition(project.id, position.id), 'projectCrew.errors.saveFailed');
+                }
+              }} aria-label={t('projectCrew.actions.deletePosition', { title: position.title })} className="p-1 text-gray-400 hover:text-red-600">
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+          {!isOwner && isMe && position.assigneeId && (
+            <button type="button" onClick={() => {
+              if (window.confirm(t('projectCrew.confirmLeave'))) {
+                run(() => unlinkPerson(project.id, position.assigneeId as string), 'projectCrew.errors.saveFailed', onAccessChanged);
+              }
+            }} className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">{t('projectCrew.actions.leave')}</button>
+          )}
+        </div>
+        {person && mode.type === 'invite' && mode.id === person.id && mode.at === position.id && (
+          <div className="mt-2">
+            <InviteDialog person={person} ownerUid={uid} onSend={(options, email) => sendInvite(person, options, email)}
+              onClose={() => setMode({ type: 'none' })} />
+          </div>
+        )}
+        {person && mode.type === 'editPerson' && mode.id === person.id && mode.at === position.id && (
+          <div className="mt-2">
+            <PersonForm initial={person} onSave={async input => { await updatePerson(project.id, person.id, input); setMode({ type: 'none' }); }}
+              onCancel={() => setMode({ type: 'none' })} />
+          </div>
+        )}
+      </li>
+    );
+  };
+
+  // Crew and Cast are separate blocks, each with its own add row.
+  const renderBlock = (kind: PositionKind, count: number, list: React.ReactNode) => {
+    const adding = mode.type === (kind === 'crew' ? 'addCrew' : 'addCast');
+    return (
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <h4 className="sr-only">{t(`projectCrew.kind.${kind}`)}</h4>
+          <span className="text-sm text-gray-500">{count > 0 ? t(kind === 'crew' ? 'projectCrew.crewHint' : 'projectCrew.castHint') : ''}</span>
+          {isOwner && !adding && (
+            <button type="button" onClick={() => { setNotice(''); setLastAddedId(''); setMode({ type: kind === 'crew' ? 'addCrew' : 'addCast' }); }}
+              className="px-3 py-1.5 text-sm rounded border border-blue-300 text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1">
+              <Plus className="w-4 h-4" aria-hidden="true" />{t(kind === 'crew' ? 'projectCrew.actions.addCrew' : 'projectCrew.actions.addCast')}
+            </button>
+          )}
+        </div>
+        {adding && (
+          <div className="mb-4 space-y-3">
+            {notice && (
+              <div role="status" className="flex flex-wrap items-center gap-3 p-2.5 bg-green-50 border border-green-200 rounded text-sm text-green-800">
+                <span className="flex-1">{notice}</span>
+                {lastAddedId && (
+                  <button type="button" onClick={undoLastAdd} className="font-medium underline">{t('projectCrew.board.undo')}</button>
+                )}
+              </div>
+            )}
+            {kind === 'crew' ? (
+              <PositionForm counts={counts} {...formProps} onCancel={closeBoard} onSave={(input, who) => savePosition(input, who)} />
+            ) : (
+              <CastForm {...formProps} onCancel={closeBoard} onSave={(input, who) => savePosition(input, who)} />
+            )}
+          </div>
+        )}
+        {count > 0 ? list : !adding && (
+          <p className="text-sm text-gray-500 py-2 text-center">{t(kind === 'crew' ? 'projectCrew.empty.crew' : 'projectCrew.empty.cast')}</p>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <section className="bg-white rounded-lg border border-gray-200 p-6" aria-labelledby="crew-cast-heading">
+      {!isOwner && <ProjectInviteBanner projectId={project.id} onAccepted={onAccessChanged} />}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-2">
+          <Users className="w-5 h-5 text-gray-600" aria-hidden="true" />
+          <h3 id="crew-cast-heading" className="text-lg font-semibold text-gray-900">{t('projectCrew.title')}</h3>
+          {positions.length > 0 && (
+            <span className="text-xs text-gray-500">{t('projectCrew.filledCount', { filled, total: positions.length })}</span>
+          )}
+        </div>
+      </div>
+      {/* Crew and Cast as tabs so cast is never buried under a long crew list. */}
+      <div className="flex gap-1 mb-5 border-b border-gray-200" role="tablist" aria-label={t('projectCrew.title')}>
+        {(['crew', 'cast'] as PositionKind[]).map(k => {
+          const n = k === 'crew' ? crew.length : cast.length;
+          return (
+            <button key={k} type="button" role="tab" aria-selected={tab === k}
+              onClick={() => { setTab(k); setMode({ type: 'none' }); setNotice(''); setLastAddedId(''); }}
+              className={`px-4 py-2 -mb-px text-sm border-b-2 ${tab === k ? 'border-blue-600 text-blue-700 font-medium' : 'border-transparent text-gray-600 hover:text-gray-900'}`}>
+              {t(`projectCrew.kind.${k}`)}{n > 0 && <span className="ml-1.5 text-xs text-gray-500">{n}</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      {error && <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700">{error}</div>}
+
+      {loading ? (
+        <div className="space-y-3" aria-busy="true">{[1, 2, 3].map(i => <div key={i} className="h-12 bg-gray-100 rounded animate-pulse" />)}</div>
+      ) : (
+        <div className="space-y-8">
+          {tab === 'crew' && renderBlock('crew', crew.length, (
+            <div className="space-y-5">
+              {sections.map(section => (
+                <div key={section.key}>
+                  <h5 className="text-xs font-medium uppercase tracking-wide text-gray-500 mb-1">{section.label}</h5>
+                  <ul className="divide-y divide-gray-100">{section.items.map(renderPosition)}</ul>
+                </div>
+              ))}
+            </div>
+          ))}
+          {tab === 'cast' && renderBlock('cast', cast.length, (
+            <ul className="divide-y divide-gray-100">{cast.map(renderPosition)}</ul>
+          ))}
+          {isOwner && unassignedPeople.length > 0 && (
+            <div>
+              <h4 className="text-xs font-medium uppercase tracking-wide text-gray-500 mb-1">{t('projectCrew.unassignedPeople')}</h4>
+              <ul className="divide-y divide-gray-100">
+                {unassignedPeople.map(person => (
+                  <li key={person.id} className="py-2.5">
+                    <div className="flex items-center gap-3">
+                      <CrewAvatar name={person.name} state={person.linkState} />
+                      <div className="flex-1 min-w-0">
+                        <p className={`text-sm font-medium ${person.linkState === 'linked' ? 'text-gray-900' : 'text-gray-500'}`}>{person.name}</p>
+                        {person.email && <p className="text-xs text-gray-500 truncate">{person.email}</p>}
+                      </div>
+                      <StatePill state={person.linkState} matched={!!person.matchedUid} member={!!person.candidateUid} byEmail={!!person.invitedEmail && !person.invitedUid} />
+                      {renderPersonActions(person, 'unassigned')}
+                      {(person.linkState === 'unlinked' || person.linkState === 'declined') && (
+                        <button type="button" onClick={() => {
+                          if (window.confirm(t('projectCrew.confirmDeletePerson', { name: person.name }))) {
+                            run(() => deletePerson(project.id, person.id), 'projectCrew.errors.saveFailed');
+                          }
+                        }} aria-label={t('projectCrew.actions.deletePerson', { name: person.name })} className="p-1 text-gray-400 hover:text-red-600">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                    {mode.type === 'invite' && mode.id === person.id && mode.at === 'unassigned' && (
+                      <div className="mt-2">
+                        <InviteDialog person={person} ownerUid={uid} onSend={(options, email) => sendInvite(person, options, email)}
+                          onClose={() => setMode({ type: 'none' })} />
+                      </div>
+                    )}
+                    {mode.type === 'editPerson' && mode.id === person.id && mode.at === 'unassigned' && (
+                      <div className="mt-2">
+                        <PersonForm initial={person} onSave={async input => { await updatePerson(project.id, person.id, input); setMode({ type: 'none' }); }}
+                          onCancel={() => setMode({ type: 'none' })} />
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};
+
+export default ProjectCrewCast;

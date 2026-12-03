@@ -16,7 +16,8 @@ import {
   setDoc,
   Timestamp,
   updateDoc,
-  where
+  where,
+  writeBatch
 } from 'firebase/firestore';
 import { afterAll, afterEach, beforeAll, describe, it } from 'vitest';
 
@@ -666,5 +667,114 @@ describe('workspace join requests', () => {
     await assertFails(deleteDoc(doc(testEnv.authenticatedContext('outsider').firestore(), 'workspaceJoinRequests', 'r-del-1')));
     await assertSucceeds(deleteDoc(doc(testEnv.authenticatedContext('alice').firestore(), 'workspaceJoinRequests', 'r-del-1')));
     await assertSucceeds(deleteDoc(doc(testEnv.authenticatedContext('teacher').firestore(), 'workspaceJoinRequests', 'r-del-2')));
+  });
+});
+
+describe('project crew and cast (people / positions / invites)', () => {
+  const seedProject = async (extra: Record<string, unknown> = {}) => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const fs = context.firestore();
+      await setDoc(doc(fs, 'Projects', 'film'), {
+        projectName: 'Film', owner_uid: 'owner', crewMemberIds: ['crew1'], ...extra
+      });
+      await setDoc(doc(fs, 'Projects', 'film', 'people', 'p-linked'), {
+        name: 'Crew One', email: 'crew1@example.com', emailLower: 'crew1@example.com',
+        linkState: 'linked', linkedUid: 'crew1'
+      });
+      await setDoc(doc(fs, 'Projects', 'film', 'people', 'p-placeholder'), {
+        name: 'Ana Pérez', email: '', emailLower: '', linkState: 'unlinked'
+      });
+      await setDoc(doc(fs, 'Projects', 'film', 'positions', 'pos-1'), {
+        kind: 'crew', department: 'Camera', title: 'DP', order: 1, assigneeId: 'p-placeholder',
+        assigneeName: 'Ana Pérez', assigneeState: 'unlinked', assigneeUid: null
+      });
+      await setDoc(doc(fs, 'projectInvites', 'film__p-placeholder'), {
+        projectId: 'film', personId: 'p-placeholder', uid: 'invitee', ownerId: 'owner', status: 'pending'
+      });
+    });
+  };
+  const fsFor = (uid: string) => testEnv.authenticatedContext(uid).firestore();
+
+  it('keeps people records (with contact details) owner-only', async () => {
+    await seedProject();
+    await assertSucceeds(getDoc(doc(fsFor('owner'), 'Projects', 'film', 'people', 'p-placeholder')));
+    await assertFails(getDoc(doc(fsFor('crew1'), 'Projects', 'film', 'people', 'p-placeholder')));
+    await assertFails(getDoc(doc(fsFor('stranger'), 'Projects', 'film', 'people', 'p-placeholder')));
+    await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), 'Projects', 'film', 'people', 'p-linked')));
+  });
+
+  it('lets the owner add placeholders but not self-assign link state', async () => {
+    await seedProject();
+    const owner = fsFor('owner');
+    await assertSucceeds(setDoc(doc(owner, 'Projects', 'film', 'people', 'new'), {
+      name: 'Carla', email: 'Carla@Example.com', emailLower: 'carla@example.com', linkState: 'unlinked'
+    }));
+    await assertFails(setDoc(doc(owner, 'Projects', 'film', 'people', 'forged'), {
+      name: 'Victim', linkState: 'linked', linkedUid: 'victim'
+    }));
+    await assertFails(setDoc(doc(owner, 'Projects', 'film', 'people', 'bad-email'), {
+      name: 'Carla', email: 'carla@example.com', emailLower: 'someone-else@example.com', linkState: 'unlinked'
+    }));
+    await assertFails(updateDoc(doc(owner, 'Projects', 'film', 'people', 'p-placeholder'), { linkedUid: 'victim' }));
+    await assertFails(updateDoc(doc(owner, 'Projects', 'film', 'people', 'p-placeholder'), { matchedUid: 'x' }));
+    await assertSucceeds(updateDoc(doc(owner, 'Projects', 'film', 'people', 'p-placeholder'), { name: 'Ana P.' }));
+    // The owner may note which account a placeholder is, without linking or inviting.
+    await assertSucceeds(updateDoc(doc(owner, 'Projects', 'film', 'people', 'p-placeholder'), { candidateUid: 'member-9' }));
+    await assertFails(updateDoc(doc(owner, 'Projects', 'film', 'people', 'p-placeholder'), { invitedEmail: 'x@example.com' }));
+    await assertFails(setDoc(doc(fsFor('stranger'), 'Projects', 'film', 'people', 'x'), { name: 'X', linkState: 'unlinked' }));
+  });
+
+  it('blocks deleting a linked person until they are unlinked', async () => {
+    await seedProject();
+    await assertFails(deleteDoc(doc(fsFor('owner'), 'Projects', 'film', 'people', 'p-linked')));
+    await assertSucceeds(deleteDoc(doc(fsFor('owner'), 'Projects', 'film', 'people', 'p-placeholder')));
+  });
+
+  it('shows positions to owner and crew only, and keeps assignee fields server-owned', async () => {
+    await seedProject();
+    await assertSucceeds(getDoc(doc(fsFor('crew1'), 'Projects', 'film', 'positions', 'pos-1')));
+    await assertFails(getDoc(doc(fsFor('stranger'), 'Projects', 'film', 'positions', 'pos-1')));
+    const owner = fsFor('owner');
+    await assertSucceeds(setDoc(doc(owner, 'Projects', 'film', 'positions', 'pos-2'), {
+      kind: 'cast', department: 'Lead', title: 'Rosa', order: 2, assigneeId: null
+    }));
+    await assertFails(setDoc(doc(owner, 'Projects', 'film', 'positions', 'pos-3'), {
+      kind: 'crew', title: 'Gaffer', assigneeId: 'does-not-exist'
+    }));
+    await assertFails(updateDoc(doc(owner, 'Projects', 'film', 'positions', 'pos-1'), { assigneeUid: 'victim' }));
+    await assertSucceeds(updateDoc(doc(owner, 'Projects', 'film', 'positions', 'pos-1'), { assigneeId: 'p-linked' }));
+    await assertFails(setDoc(doc(fsFor('crew1'), 'Projects', 'film', 'positions', 'pos-4'), { kind: 'crew', title: 'X' }));
+  });
+
+  it('accepts a starter-set batch of 30 open positions from the owner', async () => {
+    await seedProject();
+    const owner = fsFor('owner');
+    const batch = writeBatch(owner);
+    for (let i = 0; i < 30; i++) {
+      batch.set(doc(collection(owner, 'Projects', 'film', 'positions')), {
+        kind: 'crew', department: 'Camera', title: `Role ${i}`, order: i, notes: '', assigneeId: null
+      });
+    }
+    await assertSucceeds(batch.commit());
+  });
+
+  it('keeps crewMemberIds and credits server-owned on the project doc', async () => {
+    await seedProject();
+    const owner = fsFor('owner');
+    await assertFails(updateDoc(doc(owner, 'Projects', 'film'), { crewMemberIds: ['crew1', 'victim'] }));
+    await assertFails(updateDoc(doc(owner, 'Projects', 'film'), { credits: [] }));
+    await assertSucceeds(updateDoc(doc(owner, 'Projects', 'film'), { logline: 'New logline' }));
+    await assertSucceeds(setDoc(doc(owner, 'Projects', 'fresh'), { projectName: 'Fresh', owner_uid: 'owner', crewMemberIds: [] }));
+    await assertFails(setDoc(doc(owner, 'Projects', 'forged'), { projectName: 'F', owner_uid: 'owner', crewMemberIds: ['victim'] }));
+  });
+
+  it('lets only the invitee and owner read an invite, and nobody write one', async () => {
+    await seedProject();
+    await assertSucceeds(getDoc(doc(fsFor('invitee'), 'projectInvites', 'film__p-placeholder')));
+    await assertSucceeds(getDoc(doc(fsFor('owner'), 'projectInvites', 'film__p-placeholder')));
+    await assertFails(getDoc(doc(fsFor('stranger'), 'projectInvites', 'film__p-placeholder')));
+    await assertFails(updateDoc(doc(fsFor('invitee'), 'projectInvites', 'film__p-placeholder'), { status: 'accepted' }));
+    await assertSucceeds(getDocs(query(collection(fsFor('invitee'), 'projectInvites'),
+      where('uid', '==', 'invitee'), where('status', '==', 'pending'), where('projectId', '==', 'film'))));
   });
 });

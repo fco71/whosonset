@@ -2268,5 +2268,178 @@
     "discoverCrew": "Discover Crew",
     "hideComments": "Hide Comments",
     "commentsCount": "Comments ({{count}})"
+  },
+  "projectCrew": {
+    "title": "Crew and cast",
+    "filledCount": "{{filled}} of {{total}} filled",
+    "kind": {
+      "crew": "Crew",
+      "cast": "Cast"
+    },
+    "state": {
+      "open": "Open",
+      "unlinked": "Not on site",
+      "invited": "Invited",
+      "linked": "On crew",
+      "declined": "Declined",
+      "justJoined": "Just joined",
+      "notInvited": "Not invited yet",
+      "invitedByEmail": "Invited by email"
+    },
+    "fields": {
+      "name": "Name",
+      "email": "Email",
+      "emailOptional": "Email (optional)",
+      "phone": "Phone",
+      "notes": "Notes",
+      "department": "Department",
+      "role": "Role",
+      "character": "Character",
+      "assignee": "Who",
+      "characterPlaceholder": "Character name",
+      "actor": "Actor",
+      "castTypeOptional": "Role type (optional)"
+    },
+    "otherDepartment": "Other",
+    "unassignedPeople": "People without a position",
+    "asCharacter": "as {{character}}",
+    "privacyHint": "Only you can see contact details. People who aren't on the site yet are never shown publicly.",
+    "inviteTitle": "Link {{name}} to an account",
+    "matchedHint": "An account with this email just joined:",
+    "searchPlaceholder": "Search members by name",
+    "noAccounts": "No members match. If they aren't on the site yet, add their email and you'll be told when they join.",
+    "invitedHere": "You're invited to join the crew of {{project}}",
+    "invitedToPrefix": "You're invited to join the crew of",
+    "invitedAs": "listed as {{name}}",
+    "confirmRemove": "Remove {{name}} from the crew? They keep their place on the list as someone not linked to an account.",
+    "confirmLeave": "Leave this project's crew? The owner will be notified.",
+    "confirmDeletePosition": "Delete the position \"{{title}}\"?",
+    "confirmDeletePerson": "Delete {{name}} from this project?",
+    "actions": {
+      "save": "Save",
+      "invite": "Invite",
+      "sendInvite": "Send invite",
+      "withdraw": "Withdraw invite",
+      "removeFromCrew": "Remove from crew",
+      "leave": "Leave crew",
+      "accept": "Accept",
+      "decline": "Decline",
+      "thisIsMe": "This is me — link to my account",
+      "editPerson": "Edit {{name}}",
+      "deletePerson": "Delete {{name}}",
+      "editPosition": "Edit {{title}}",
+      "deletePosition": "Delete {{title}}",
+      "assign": "Assign",
+      "add": "Add",
+      "addCrew": "Add crew",
+      "addCast": "Add cast",
+      "resend": "Resend",
+      "editContact": "Edit contact details for {{name}}"
+    },
+    "empty": {
+      "crew": "No crew positions yet.",
+      "cast": "No cast yet."
+    },
+    "errors": {
+      "nameRequired": "Enter a name.",
+      "badEmail": "Enter a valid email or leave it blank.",
+      "roleRequired": "Enter the role.",
+      "characterRequired": "Enter the character name.",
+      "saveFailed": "Couldn't save. Try again.",
+      "loadFailed": "Couldn't load the crew list. Refresh to try again.",
+      "inviteFailed": "Couldn't send the invite. Try again.",
+      "respondFailed": "Couldn't respond to the invite. Try again.",
+      "departmentRequired": "Choose a department."
+    },
+    "notifications": {
+      "invite": {
+        "title": "You're invited to join a crew",
+        "body": "{{owner}} invited you to join {{project}}."
+      },
+      "accepted": {
+        "title": "Crew invite accepted",
+        "body": "{{name}} joined {{project}}."
+      },
+      "declined": {
+        "title": "Crew invite declined",
+        "body": "{{name}} declined the invite to {{project}}."
+      },
+      "left": {
+        "title": "A crew member left",
+        "body": "{{name}} left {{project}}."
+      },
+      "removed": {
+        "title": "Removed from a crew",
+        "body": "You're no longer on the crew of {{project}}."
+      },
+      "joined": {
+        "title": "A crew member just joined",
+        "body": "{{name}} just joined My Film Jobs. Send them the invite for {{project}}?"
+      },
+      "joinedInvited": {
+        "title": "A crew member just joined",
+        "body": "{{name}} joined My Film Jobs. Your invite for {{project}} is waiting for them."
+      }
+    },
+    "board": {
+      "done": "Done",
+      "added": "Added {{title}}.",
+      "addedInvited": "Added {{title}} and invited {{name}}.",
+      "undo": "Undo",
+      "addedPlaceholder": "Added {{title}} for {{name}}. Use Invite when you're ready to ask them."
+    },
+    "who": {
+      "placeholder": "Type a name",
+      "emptyHint": "Leave empty to keep the position open.",
+      "meFallback": "me",
+      "memberHint": "On the site. They'll get an invite to join the crew.",
+      "newHint": "Not on the site yet. Add an email and you'll be told when they join.",
+      "existingHint": "Already on this project.",
+      "onProject": "On this project",
+      "addNew": "Add “{{name}}” (not on the site yet)",
+      "clear": "Clear",
+      "you": "You"
+    },
+    "choose": "Choose…",
+    "other": "Other (type your own)",
+    "typeDepartment": "Department name",
+    "typeRole": "Position name",
+    "pickDepartmentFirst": "Choose a department first",
+    "crewHint": "Grouped by department.",
+    "castHint": "Characters and who plays them.",
+    "pendingConfirmation": "Pending confirmation",
+    "inviteDialog": {
+      "title": "Invite {{name}}",
+      "onSite": "On My Film Jobs",
+      "notOnSite": "Not on My Film Jobs yet. The invite goes by email with a link to join; once they sign up with this address, it waits for them in the app.",
+      "change": "Change",
+      "findAccount": "They're on the site? Find their account",
+      "noMatch": "No members match.",
+      "how": "Send it",
+      "viaApp": "In the app (notification and invite in their inbox)",
+      "viaAppNeedsAccount": "Only for people with an account.",
+      "viaEmailAccount": "By email, to the address on their account",
+      "viaEmailAddress": "By email",
+      "message": "Note (optional)",
+      "messagePlaceholder": "Shoot is in Santo Domingo, March 10–20.",
+      "send": "Send invite",
+      "errors": {
+        "noChannel": "Choose at least one way to send it.",
+        "needEmail": "Enter their email to send the invite."
+      },
+      "result": {
+        "app": "Invite sent in the app.",
+        "recorded": "Invite recorded.",
+        "emailSent": "Email sent.",
+        "emailThrottled": "No email this time: one was sent in the last 12 hours, or you've reached today's limit.",
+        "emailFailed": "The email couldn't be sent. Try again later."
+      },
+      "resendTitle": "Resend invite to {{name}}",
+      "lastInvited": "Invited on {{date}} {{how}}.",
+      "howApp": "to their account",
+      "howEmail": "by email",
+      "lastEmailed": "Last email: {{date}}.",
+      "resendHint": "Choose again how to send it; an in-app resend sends a new notification, and email goes out at most once every 12 hours."
+    }
   }
 }

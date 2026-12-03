@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Project } from '../models/Project';
 
 import ProjectShowcase from '../components/ProjectShowcase';
-import ProjectCrewManagement from '../components/ProjectCrewManagement';
+import ProjectCrewCast from './ProjectCrewCast/ProjectCrewCast';
 // import LoadingSpinner from '../components/LoadingSpinner';
 import { imageErrorFallback } from '../utilities/imageErrorFallback';
 
@@ -76,7 +76,10 @@ const ProjectDetail: React.FC = () => {
                         isExclusive: firestoreData.isExclusive || false,
                         priority: firestoreData.priority || 'medium',
                         lastUpdated: firestoreData.lastUpdated || null,
-                        updateCount: firestoreData.updateCount || 0
+                        updateCount: firestoreData.updateCount || 0,
+                        // Server-maintained (functions/src/projectCrew.ts); never written back on save.
+                        crewMemberIds: Array.isArray(firestoreData.crewMemberIds) ? firestoreData.crewMemberIds : [],
+                        credits: Array.isArray(firestoreData.credits) ? firestoreData.credits : []
                     };
                     setProject(projectWithDefaults);
                     setFormState(projectWithDefaults);
@@ -141,7 +144,8 @@ const ProjectDetail: React.FC = () => {
             startDate: project?.startDate || '',
             endDate: project?.endDate || '',
             genres: project?.genres || [],
-            genre: project?.genre || '',
+            // Raw text for the comma-separated genres box; parsed into `genres` on change.
+            genre: (project?.genres?.length ? project.genres.join(', ') : project?.genre) || '',
             director: project?.director || '',
             producer: project?.producer || '',
             coverImageUrl: project?.coverImageUrl || '',
@@ -248,7 +252,8 @@ const ProjectDetail: React.FC = () => {
                 updatedData.genres = formState.genre.split(',').map((g: string) => g.trim()).filter((g: string) => g);
                 if (updatedData.hasOwnProperty('genre')) delete (updatedData as any).genre;
             }
-            const { id, owner_uid, ownerId, ...writableData } = updatedData as any; // ownerId might also be immutable
+            // Server-owned crew fields are rejected by firestore.rules if a stale copy is sent back.
+            const { id, owner_uid, ownerId, crewMemberIds, credits, crewMembers, invitedCrewMembers, crewMembersMigratedAt, ...writableData } = updatedData as any;
             // Ensure posterImageUrl is removed from writableData if it somehow remains
             if (writableData.hasOwnProperty('posterImageUrl')) {
                 delete (writableData as any).posterImageUrl;
@@ -403,13 +408,12 @@ const ProjectDetail: React.FC = () => {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div><label htmlFor="startDate" className="block text-sm font-medium">{t('projectForm.startDate')}</label><input type="date" id="startDate" name="startDate" value={formState.startDate || ''} onChange={handleChange} className="mt-1 w-full border rounded px-3 py-2" /></div>
                             <div><label htmlFor="endDate" className="block text-sm font-medium">{t('projectForm.endDate')}</label><input type="date" id="endDate" name="endDate" value={formState.endDate || ''} onChange={handleChange} className="mt-1 w-full border rounded px-3 py-2" /></div>
-                            <div><label htmlFor="genres" className="block text-sm font-medium">{t('projectForm.genres')}</label><input type="text" id="genres" name="genres" value={(Array.isArray(formState.genres) ? formState.genres.join(', ') : formState.genre) || ''} onChange={handleGenresChange} className="mt-1 w-full border rounded px-3 py-2" placeholder={t('projectForm.genresPlaceholder')} /></div>
+                            <div><label htmlFor="genres" className="block text-sm font-medium">{t('projectForm.genres')}</label><input type="text" id="genres" name="genres" value={formState.genre ?? ''} onChange={handleGenresChange} className="mt-1 w-full border rounded px-3 py-2" placeholder={t('projectForm.genresPlaceholder')} /></div>
                         </div>
                     </div>
                     <div>
                         <h3 className="text-xl font-semibold mb-4 border-b pb-1">{t('projectForm.creativeTeam')}</h3>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <div><label htmlFor="genre" className="block text-sm font-medium">{t('projectForm.genre')}</label><input type="text" id="genre" name="genre" value={formState.genre || ''} onChange={handleChange} className="mt-1 w-full border rounded px-3 py-2" placeholder="e.g., Drama, Comedy, Action" /></div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div><label htmlFor="director" className="block text-sm font-medium">{t('projectForm.director')}</label><input type="text" id="director" name="director" value={formState.director || ''} onChange={handleChange} className="mt-1 w-full border rounded px-3 py-2" /></div>
                             <div><label htmlFor="producer" className="block text-sm font-medium">{t('projectForm.producer')}</label><input type="text" id="producer" name="producer" value={formState.producer || ''} onChange={handleChange} className="mt-1 w-full border rounded px-3 py-2" /></div>
                         </div>
@@ -448,7 +452,8 @@ const ProjectDetail: React.FC = () => {
                 loading && !project ? ( <LoadingSpinner /> ) :
                 error && !project ? ( <p className="text-white text-center mt-10">Error: {error}</p> ) :
                 project ? (
-                    <div className="max-w-4xl mx-auto py-12">
+                    <>
+                    <div className="max-w-4xl mx-auto pt-12">
                         {/* MODIFICATION 1: Small, fixed-size cover image at the top */}
                         {project.coverImageUrl && (
                             <div className="mb-6 flex justify-center"> {/* Centers the image container */}
@@ -469,17 +474,6 @@ const ProjectDetail: React.FC = () => {
                             onEditClick={handleEditClick}
                         />
 
-                        {/* Crew Management Section */}
-                        <div className="mt-8">
-                            <ProjectCrewManagement 
-                                project={project}
-                                onUpdate={() => {
-                                    // Refresh project data when crew is updated
-                                    fetchProject();
-                                }}
-                            />
-                        </div>
-
                         {/* MODIFICATION 2: Conditional Edit/Suggest Button */}
                         <div className="mt-10 text-center"> {/* Ensures buttons are centered */}
                             {currentUser && currentUser.uid === project.owner_uid ? (
@@ -499,6 +493,16 @@ const ProjectDetail: React.FC = () => {
                             )}
                         </div>
                     </div>
+                    {/* Crew and cast: wider than the 4xl detail column so the position board has room. */}
+                    <div className="max-w-7xl mx-auto px-4 mt-10 pb-12">
+                            <ProjectCrewCast
+                                project={project}
+                                // Accepting/leaving changes crewMemberIds server-side; reload to pick up access.
+                                onAccessChanged={() => { setTimeout(() => fetchProject(), 800); }}
+                            />
+                        </div>
+
+                    </>
                 ) : (
                     <div className="text-white text-center mt-10">{t('projects.projectNotFound')}</div>
                 )

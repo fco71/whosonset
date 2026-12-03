@@ -1,0 +1,162 @@
+// Pure helpers for the project crew/cast model (no Firebase imports, so they can be unit
+// tested from the root vitest run). See projectCrew.ts for the data model.
+
+export type LinkState = "unlinked" | "invited" | "linked" | "declined";
+export type PositionKind = "crew" | "cast";
+
+export interface PersonLike {
+  id: string;
+  name?: unknown;
+  linkState?: unknown;
+  linkedUid?: unknown;
+  invitedUid?: unknown;
+}
+
+export interface PositionLike {
+  id: string;
+  kind?: unknown;
+  department?: unknown;
+  title?: unknown;
+  order?: unknown;
+  assigneeId?: unknown;
+  assigneeState?: unknown;
+  assigneeUid?: unknown;
+  assigneeName?: unknown;
+}
+
+export interface Credit {
+  uid: string;
+  kind: PositionKind;
+  department: string;
+  title: string;
+  order: number;
+  pending?: boolean;
+}
+
+export interface AssigneeFields {
+  assigneeName: string | null;
+  assigneeState: LinkState | null;
+  assigneeUid: string | null;
+}
+
+const LINK_STATES: LinkState[] = ["unlinked", "invited", "linked", "declined"];
+
+function str(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export function normalizeEmail(value: unknown): string {
+  return str(value).toLowerCase();
+}
+
+export function asLinkState(value: unknown): LinkState {
+  return LINK_STATES.includes(value as LinkState) ? (value as LinkState) : "unlinked";
+}
+
+// The denormalized assignee fields a position carries so crew members (who cannot read
+// people docs) can render the crew sheet. Only linked people expose their uid.
+export function assigneeFieldsFor(person: PersonLike | null): AssigneeFields {
+  if (!person) return { assigneeName: null, assigneeState: null, assigneeUid: null };
+  const state = asLinkState(person.linkState);
+  const linkedUid = str(person.linkedUid);
+  return {
+    assigneeName: str(person.name) || null,
+    assigneeState: state,
+    assigneeUid: state === "linked" && linkedUid ? linkedUid : null
+  };
+}
+
+export function assigneeFieldsEqual(position: PositionLike, fields: AssigneeFields): boolean {
+  return (position.assigneeState ?? null) === fields.assigneeState &&
+    (position.assigneeUid ?? null) === fields.assigneeUid &&
+    (position.assigneeName ?? null) === fields.assigneeName;
+}
+
+// crewMemberIds = everyone linked through the new model, plus still-active legacy
+// `crewMembers[]` entries (kept until the legacy array is retired after migration).
+export function computeCrewMemberIds(
+  people: PersonLike[],
+  legacyCrew: unknown
+): string[] {
+  const ids = new Set<string>();
+  people.forEach((person) => {
+    const uid = str(person.linkedUid);
+    if (asLinkState(person.linkState) === "linked" && uid) ids.add(uid);
+  });
+  if (Array.isArray(legacyCrew)) {
+    legacyCrew.forEach((member) => {
+      if (member && typeof member === "object") {
+        const m = member as Record<string, unknown>;
+        const uid = str(m.userId);
+        if (uid && m.status === "active") ids.add(uid);
+      }
+    });
+  }
+  return Array.from(ids).sort();
+}
+
+// Public credits: linked (accepted) people with their uid, and assigned-but-unconfirmed
+// positions as "pending" WITHOUT any name or uid. Placeholder names never go public.
+export function computeCredits(positions: PositionLike[]): Credit[] {
+  return positions
+    // Declined people are not "pending": their position drops off the public list.
+    .filter((position) => (str(position.assigneeId) && position.assigneeState !== "declined") || position.assigneeState === "linked")
+    .map((position) => {
+      const linked = position.assigneeState === "linked" && !!str(position.assigneeUid);
+      const credit: Credit = {
+        uid: linked ? str(position.assigneeUid) : "",
+        kind: (position.kind === "cast" ? "cast" : "crew") as PositionKind,
+        department: str(position.department),
+        title: str(position.title),
+        order: typeof position.order === "number" && Number.isFinite(position.order) ? position.order : 0
+      };
+      if (!linked) credit.pending = true;
+      return credit;
+    })
+    .sort((a, b) => (a.kind === b.kind ? a.order - b.order : a.kind === "crew" ? -1 : 1));
+}
+
+// Invite email. Placeholders are filled (and HTML-escaped) by Handlebars in EmailService.
+export function buildInviteEmailTemplate(hasAccount: boolean): { subject: string; html: string; text: string } {
+  const action = hasAccount
+    ? { href: "{{projectUrl}}", label: "View the invite", line: "Sign in to My Film Jobs to accept or decline." }
+    : {
+      href: "{{registerUrl}}",
+      label: "Join My Film Jobs",
+      line: "Create a free account with this email address ({{email}}) and the invite will be waiting for you."
+    };
+  return {
+    // Subjects are plain text: raw values (names are whitespace-collapsed before sending).
+    subject: "{{{owner}}} invited you to the crew of {{{project}}}",
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1f2937">
+  <h2 style="font-weight:600">You're invited to join a crew</h2>
+  <p><strong>{{owner}}</strong> invited you to work on <strong>{{project}}</strong>{{#if hasRoles}} as {{roles}}{{/if}}.</p>
+  {{#if hasMessage}}<blockquote style="margin:16px 0;padding:8px 12px;border-left:3px solid #d1d5db;color:#4b5563">{{message}}</blockquote>{{/if}}
+  <p>${action.line}</p>
+  <p><a href="${action.href}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px">${action.label}</a></p>
+  <p style="font-size:12px;color:#6b7280">You got this email because {{owner}} added you to a project on My Film Jobs. If you weren't expecting it, you can ignore it.</p>
+</div>`,
+    text: `{{{owner}}} invited you to work on {{{project}}}{{#if hasRoles}} as {{{roles}}}{{/if}}.
+{{#if hasMessage}}
+"{{{message}}}"
+{{/if}}
+${action.line.replace(/<[^>]+>/g, "")}
+${action.href}
+
+You got this email because {{{owner}}} added you to a project on My Film Jobs. If you weren't expecting it, you can ignore it.`
+  };
+}
+
+export function sameStringSet(a: unknown, b: string[]): boolean {
+  if (!Array.isArray(a)) return b.length === 0;
+  const left = Array.from(new Set(a.filter((v) => typeof v === "string"))).sort();
+  return left.length === b.length && left.every((value, i) => value === b[i]);
+}
+
+export function sameCredits(a: unknown, b: Credit[]): boolean {
+  return JSON.stringify(Array.isArray(a) ? a : []) === JSON.stringify(b);
+}
+
+export function inviteDocId(projectId: string, personId: string): string {
+  return `${projectId}__${personId}`;
+}

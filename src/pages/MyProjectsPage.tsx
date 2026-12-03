@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import ProjectCard from '../components/ProjectCard';
 import { ProjectCrewService } from '../services/ProjectCrewService';
 import { useTranslation } from 'react-i18next';
+import ProjectInviteBanner from '../components/ProjectCrewCast/ProjectInviteBanner';
 
 interface Project {
   id: string;
@@ -30,6 +31,7 @@ const MyProjectsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const fetchProjects = async () => {
@@ -49,8 +51,9 @@ const MyProjectsPage: React.FC = () => {
         setOwnedProjects(ownedData);
 
         // Fetch projects where user is a crew member
+        // Owners can also hold a position on their own project; list those only once.
         const crewProjectsData = await ProjectCrewService.getProjectsForCrewMember(user.uid);
-        setCrewProjects(crewProjectsData);
+        setCrewProjects(crewProjectsData.filter(p => p.owner_uid !== user.uid) as Project[]);
       } catch (err: any) {
         console.error('Error fetching projects:', err);
         setError(t('projects.errorLoading'));
@@ -59,7 +62,7 @@ const MyProjectsPage: React.FC = () => {
       }
     };
     fetchProjects();
-  }, [t]);
+  }, [t, reloadKey]);
 
   const handleEdit = (projectId: string) => {
     navigate(`/edit-project/${projectId}`);
@@ -108,6 +111,7 @@ const MyProjectsPage: React.FC = () => {
       </div>
       <div className="section-gray">
         <div className="container-base section-padding">
+          <ProjectInviteBanner showProjectLinks onAccepted={() => setReloadKey(k => k + 1)} />
           {!hasProjects ? (
             <div className="text-center py-24 animate-fade">
               <div className="text-8xl mb-8 opacity-20 animate-bounce-slow">🎬</div>

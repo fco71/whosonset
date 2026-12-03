@@ -35,6 +35,17 @@ export {
   addStudentToWorkspace,
   removeWorkspaceMember
 } from "./workspaceJoinRequests";
+// Project crew and cast: people/positions per project, consent-based linking to accounts,
+// server-maintained crewMemberIds + public credits. See projectCrew.ts.
+export {
+  inviteProjectPerson,
+  respondToProjectInvite,
+  cancelProjectInvite,
+  unlinkProjectPerson,
+  onProjectPersonWritten,
+  onProjectPositionWritten,
+  onAuthUserCreatedMatchProjectPeople
+} from "./projectCrew";
 
 // Escape user-supplied values before interpolating them into HTML email bodies.
 // emailSend builds its HTML with template literals (not Handlebars placeholders),
