@@ -2264,7 +2264,7 @@
     "state": {
       "open": "Vacante",
       "unlinked": "No está en el sitio",
-      "invited": "Invitado",
+      "invited": "Esperando que acepte",
       "linked": "En el equipo",
       "declined": "Rechazó",
       "justJoined": "Se acaba de unir",
@@ -2323,7 +2323,9 @@
       "makeEditor": "Hacer editor",
       "removeEditor": "Editor ✓",
       "editorOnAccept": "Editor al unirse",
-      "editorOnAcceptOn": "Editor al unirse ✓"
+      "editorOnAcceptOn": "Editor al unirse ✓",
+      "linkAccount": "Vincular cuenta",
+      "changeAccount": "Cambiar cuenta"
     },
     "empty": {
       "crew": "Aún no hay cargos de equipo.",
@@ -2425,7 +2427,8 @@
         "recorded": "Invitación registrada.",
         "emailSent": "Correo enviado.",
         "emailThrottled": "Esta vez no se envió correo: ya se envió uno en las últimas 12 horas o llegaste al límite de hoy.",
-        "emailFailed": "No se pudo enviar el correo. Inténtalo más tarde."
+        "emailFailed": "No se pudo enviar el correo. Inténtalo más tarde.",
+        "linked": "Vinculado a la cuenta de {{name}}. Usa Invitar cuando quieras."
       },
       "resendTitle": "Reenviar invitación a {{name}}",
       "lastInvited": "Invitado el {{date}} {{how}}.",
@@ -2433,7 +2436,9 @@
       "howEmail": "por correo",
       "lastEmailed": "Último correo: {{date}}.",
       "resendHint": "Elige de nuevo cómo enviarla; reenviar en la app manda una nueva notificación, y el correo sale como máximo una vez cada 12 horas.",
-      "asEditor": "Hacerle editor cuando acepte"
+      "asEditor": "Hacerle editor cuando acepte",
+      "linkTitle": "Vincular a {{name}} con su cuenta",
+      "linkOnly": "Solo vincular, invitar luego"
     },
     "role": {
       "editor": "Editor",
@@ -2454,6 +2459,7 @@
       "nameRequired": "Escribe un nombre para agregar una opción.",
       "confirmReplace": "{{current}} ocupa este papel ahora. ¿Reemplazar por {{name}}? {{current}} vuelve a las opciones.",
       "chosen": "{{name}} ahora ocupa {{title}}. Invítale cuando quieras."
-    }
+    },
+    "linkAccountHint": "Indica qué cuenta del sitio es esta persona, aunque el nombre sea distinto (Juana Pérez → Juana Pérez Gómez)."
   }
 }

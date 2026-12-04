@@ -567,13 +567,16 @@ const InviteDialog: React.FC<{
   onSend: (options: InviteOptions, emailForPlaceholder?: string) => Promise<InviteResult>;
   // Owner only: make them an editor when they accept.
   editorChoice?: { initial: boolean; onSet: (editor: boolean) => Promise<void> };
+  // "Link account": open on the member search; allow linking without inviting yet.
+  linkMode?: boolean;
+  onLinkOnly?: (uid: string) => Promise<void>;
   onClose: () => void;
-}> = ({ person, ownerUid, onSend, onClose, editorChoice }) => {
+}> = ({ person, ownerUid, onSend, onClose, editorChoice, linkMode, onLinkOnly }) => {
   const { t } = useTranslation();
   const knownUid = person.invitedUid || person.candidateUid || person.matchedUid || '';
   const [accountUid, setAccountUid] = useState(knownUid);
   const [account, setAccount] = useState<CrewSearchResult | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [searching, setSearching] = useState(!!linkMode);
   const [queryText, setQueryText] = useState(person.name);
   const [results, setResults] = useState<CrewSearchResult[]>([]);
   const [email, setEmail] = useState(person.email || person.invitedEmail || '');
@@ -654,7 +657,7 @@ const InviteDialog: React.FC<{
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-gray-900">
-            {t(resending ? 'projectCrew.inviteDialog.resendTitle' : 'projectCrew.inviteDialog.title', { name: person.name })}
+            {t(linkMode ? 'projectCrew.inviteDialog.linkTitle' : resending ? 'projectCrew.inviteDialog.resendTitle' : 'projectCrew.inviteDialog.title', { name: person.name })}
           </p>
           {resending && (
             <p className="text-xs text-gray-500 mt-0.5">
@@ -744,6 +747,16 @@ const InviteDialog: React.FC<{
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={onClose} className="px-3 py-2 text-sm rounded border border-gray-300 text-gray-700 bg-white">{t('common.cancel', 'Cancel')}</button>
+            {onLinkOnly && hasAccount && accountUid !== (person.candidateUid || '') && person.linkState !== 'invited' && (
+              <button type="button" disabled={busy} onClick={async () => {
+                setBusy(true); setError('');
+                try { await onLinkOnly(accountUid); setResult(t('projectCrew.inviteDialog.result.linked', { name: account?.name || person.name })); }
+                catch (err) { setError(errorMessage(err, t('projectCrew.errors.saveFailed'))); }
+                finally { setBusy(false); }
+              }} className="px-3 py-2 text-sm rounded border border-blue-300 text-blue-700 bg-white hover:bg-blue-50">
+                {t('projectCrew.inviteDialog.linkOnly')}
+              </button>
+            )}
             <button type="button" disabled={busy} onClick={send} className="px-4 py-2 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 inline-flex items-center gap-1">
               <Mail className="w-4 h-4" aria-hidden="true" />{t('projectCrew.inviteDialog.send')}
             </button>
@@ -853,7 +866,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
   const [error, setError] = useState('');
   const [mode, setMode] = useState<
     { type: 'none' } | { type: 'addCrew' } | { type: 'addCast' } | { type: 'editPosition'; id: string; assign?: boolean } |
-    { type: 'editPerson'; id: string; at: string } | { type: 'invite'; id: string; at: string }
+    { type: 'editPerson'; id: string; at: string } | { type: 'invite'; id: string; at: string; link?: boolean }
   >({ type: 'none' });
   // Position board: chips add open positions in one click; the form is only for cast
   // (character name) and custom positions.
@@ -1067,6 +1080,13 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
     const isEditor = !!person.linkedUid && editorIds.includes(person.linkedUid);
     return (
       <div className="flex flex-wrap items-center gap-2 justify-end">
+        {state !== 'linked' && (
+          <button type="button" onClick={() => setMode({ type: 'invite', id: person.id, at, link: true })}
+            title={t('projectCrew.linkAccountHint')}
+            className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">
+            {t(person.invitedUid || person.candidateUid ? 'projectCrew.actions.changeAccount' : 'projectCrew.actions.linkAccount')}
+          </button>
+        )}
         {(state === 'unlinked' || state === 'declined') && (
           <button type="button" onClick={() => setMode({ type: 'invite', id: person.id, at })}
             className="px-2.5 py-1 text-xs rounded border border-blue-300 text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1">
@@ -1224,8 +1244,12 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
         )}
         {person && mode.type === 'invite' && mode.id === person.id && mode.at === position.id && (
           <div className="mt-2">
-            <InviteDialog person={person} ownerUid={uid} onSend={(options, email) => sendInvite(person, options, email)}
+            <InviteDialog key={`${person.id}-${mode.type === 'invite' && mode.link ? 'link' : 'invite'}`} person={person} ownerUid={uid} onSend={(options, email) => sendInvite(person, options, email)}
               editorChoice={isOwner ? { initial: !!person.editorOnAccept, onSet: v => setEditorOnAccept(project.id, person.id, v) } : undefined}
+              linkMode={mode.type === 'invite' && !!mode.link}
+              onLinkOnly={accountId => updatePerson(project.id, person.id, {
+                name: person.name, email: person.email, phone: person.phone, notes: person.notes, candidateUid: accountId
+              })}
               onClose={() => setMode({ type: 'none' })} />
           </div>
         )}
@@ -1349,8 +1373,12 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
                     </div>
                     {mode.type === 'invite' && mode.id === person.id && mode.at === 'unassigned' && (
                       <div className="mt-2">
-                        <InviteDialog person={person} ownerUid={uid} onSend={(options, email) => sendInvite(person, options, email)}
+                        <InviteDialog key={`${person.id}-${mode.type === 'invite' && mode.link ? 'link' : 'invite'}`} person={person} ownerUid={uid} onSend={(options, email) => sendInvite(person, options, email)}
               editorChoice={isOwner ? { initial: !!person.editorOnAccept, onSet: v => setEditorOnAccept(project.id, person.id, v) } : undefined}
+              linkMode={mode.type === 'invite' && !!mode.link}
+              onLinkOnly={accountId => updatePerson(project.id, person.id, {
+                name: person.name, email: person.email, phone: person.phone, notes: person.notes, candidateUid: accountId
+              })}
                           onClose={() => setMode({ type: 'none' })} />
                       </div>
                     )}

@@ -2297,7 +2297,7 @@
     "state": {
       "open": "Open",
       "unlinked": "Not on site",
-      "invited": "Invited",
+      "invited": "Waiting to accept",
       "linked": "On crew",
       "declined": "Declined",
       "justJoined": "Just joined",
@@ -2356,7 +2356,9 @@
       "makeEditor": "Make editor",
       "removeEditor": "Editor ✓",
       "editorOnAccept": "Editor when they join",
-      "editorOnAcceptOn": "Editor when they join ✓"
+      "editorOnAcceptOn": "Editor when they join ✓",
+      "linkAccount": "Link account",
+      "changeAccount": "Change account"
     },
     "empty": {
       "crew": "No crew positions yet.",
@@ -2458,7 +2460,8 @@
         "recorded": "Invite recorded.",
         "emailSent": "Email sent.",
         "emailThrottled": "No email this time: one was sent in the last 12 hours, or you've reached today's limit.",
-        "emailFailed": "The email couldn't be sent. Try again later."
+        "emailFailed": "The email couldn't be sent. Try again later.",
+        "linked": "Linked to {{name}}'s account. Use Invite when you're ready."
       },
       "resendTitle": "Resend invite to {{name}}",
       "lastInvited": "Invited on {{date}} {{how}}.",
@@ -2466,7 +2469,9 @@
       "howEmail": "by email",
       "lastEmailed": "Last email: {{date}}.",
       "resendHint": "Choose again how to send it; an in-app resend sends a new notification, and email goes out at most once every 12 hours.",
-      "asEditor": "Make them an editor when they accept"
+      "asEditor": "Make them an editor when they accept",
+      "linkTitle": "Link {{name}} to their account",
+      "linkOnly": "Link only, invite later"
     },
     "role": {
       "editor": "Editor",
@@ -2487,6 +2492,7 @@
       "nameRequired": "Type a name to add an option.",
       "confirmReplace": "{{current}} currently holds this role. Replace with {{name}}? {{current}} goes back to the options.",
       "chosen": "{{name}} now holds {{title}}. Invite them when you're ready."
-    }
+    },
+    "linkAccountHint": "Say which site account this person is, even if the name differs (Jane Doe → Jane Doe Smith)."
   }
 }
