@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
-import { Clock, Mail, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Clock, Contact, Mail, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { db } from '../../firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import {
@@ -34,8 +34,12 @@ import {
   setProjectEditor,
   setEditorOnAccept,
   updatePerson,
-  updatePosition
+  updatePosition,
+  CAST_DEPARTMENT_KEY,
+  departmentKeyOf,
+  setDepartmentHead
 } from '../../services/projectCrewCastService';
+import ContactSheetDialog from './ContactSheetDialog';
 import { CrewSearchResult, fetchCrewProfilesByIds, searchCrewProfiles } from '../Collaboration/crewSearch';
 import ProjectInviteBanner from './ProjectInviteBanner';
 import {
@@ -57,6 +61,7 @@ interface ProjectCrewCastProps {
     owner_uid: string;
     crewMemberIds?: string[];
     editorIds?: string[];
+    departmentHeads?: Record<string, string[]>;
     credits?: ProjectCredit[];
   };
   onAccessChanged?: () => void;
@@ -398,13 +403,20 @@ function badEmail(who: WhoChoice | null): boolean {
 }
 
 // Crew: Department ▾ · Position ▾ · Who · Add. "Other…" in either dropdown = type your own.
-const PositionForm: React.FC<FormProps & { initial?: ProjectPosition; counts: Map<string, number> }> = ({
-  initial, counts, people, positionsByPerson, ownerUid, ownerName, ownerPhoto, focusWho, lang, onSave, onCancel
+const FIXED = 'fixed:';
+// fixedDepartments: a department head may only add roles to the departments they head,
+// named exactly as on the sheet (so the stored name keeps matching their permission).
+const PositionForm: React.FC<FormProps & { initial?: ProjectPosition; counts: Map<string, number>; fixedDepartments?: string[] }> = ({
+  initial, counts, people, positionsByPerson, ownerUid, ownerName, ownerPhoto, focusWho, lang, onSave, onCancel, fixedDepartments
 }) => {
   const { t } = useTranslation();
+  const fixed = fixedDepartments && fixedDepartments.length ? fixedDepartments : null;
+  const startFixed = fixed ? Math.max(0, initial ? fixed.findIndex(d => norm(d) === norm(initial.department)) : (fixed.length === 1 ? 0 : -1)) : -1;
   const startDept = initial ? CREW_CATALOG.find(d => matchesLabel(d.label, initial.department || '')) : undefined;
   const startPos = startDept && initial ? startDept.positions.find(p => matchesLabel(p.label, initial.title)) : undefined;
-  const [deptId, setDeptId] = useState(initial ? (startDept ? startDept.id : OTHER) : '');
+  const [deptId, setDeptId] = useState(fixed
+    ? (startFixed >= 0 && (initial || fixed.length === 1) ? `${FIXED}${startFixed}` : '')
+    : (initial ? (startDept ? startDept.id : OTHER) : ''));
   const [deptText, setDeptText] = useState(initial && !startDept ? initial.department || '' : '');
   const [posId, setPosId] = useState(initial ? (startPos ? startPos.id : OTHER) : '');
   const [posText, setPosText] = useState(initial && !startPos ? initial.title : '');
@@ -413,13 +425,17 @@ const PositionForm: React.FC<FormProps & { initial?: ProjectPosition; counts: Ma
   const [saving, setSaving] = useState(false);
   const posRef = React.useRef<HTMLSelectElement>(null);
 
-  const deptIndex = POSITION_CATALOG.findIndex(d => d.id === deptId);
+  const fixedName = fixed && deptId.startsWith(FIXED) ? fixed[Number(deptId.slice(FIXED.length))] || '' : '';
+  // A fixed department still gets its catalog roles when it matches a catalog department.
+  const deptIndex = fixedName
+    ? POSITION_CATALOG.findIndex(d => d.kind === 'crew' && matchesLabel(d.label, fixedName))
+    : POSITION_CATALOG.findIndex(d => d.id === deptId);
   const dept = deptIndex >= 0 ? POSITION_CATALOG[deptIndex] : undefined;
   const posIndex = dept ? dept.positions.findIndex(p => p.id === posId) : -1;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const department = dept ? dept.label[lang] : deptText.trim();
+    const department = fixedName || (dept ? dept.label[lang] : deptText.trim());
     const title = posIndex >= 0 ? dept!.positions[posIndex].label[lang] : posText.trim();
     if (!department) { setError(t('projectCrew.errors.departmentRequired')); return; }
     if (!title) { setError(t('projectCrew.errors.roleRequired')); return; }
@@ -450,8 +466,12 @@ const PositionForm: React.FC<FormProps & { initial?: ProjectPosition; counts: Ma
           <select id="crew-dept" className={fieldClass} value={deptId} autoFocus={!initial}
             onChange={e => { setDeptId(e.target.value); setPosId(''); setPosText(''); setError(''); }}>
             <option value="">{t('projectCrew.choose')}</option>
-            {CREW_CATALOG.map(d => <option key={d.id} value={d.id}>{d.label[lang]}</option>)}
-            <option value={OTHER}>{t('projectCrew.other')}</option>
+            {fixed ? fixed.map((d, i) => <option key={d} value={`${FIXED}${i}`}>{d}</option>) : (
+              <>
+                {CREW_CATALOG.map(d => <option key={d.id} value={d.id}>{d.label[lang]}</option>)}
+                <option value={OTHER}>{t('projectCrew.other')}</option>
+              </>
+            )}
           </select>
           {deptId === OTHER && (
             <input className={`${fieldClass} mt-2`} value={deptText} onChange={e => { setDeptText(e.target.value); setError(''); }}
@@ -846,6 +866,46 @@ const ShortlistPanel: React.FC<{
 
 // --- Main --------------------------------------------------------------------------------
 
+// Owner/editors choose which departments an accepted crew member heads.
+const DepartmentHeadPicker: React.FC<{
+  options: Array<{ key: string; label: string }>;
+  initial: string[];
+  onSave: (keys: string[]) => Promise<void>;
+  onClose: () => void;
+}> = ({ options, initial, onSave, onClose }) => {
+  const { t } = useTranslation();
+  const [selected, setSelected] = useState<string[]>(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const toggle = (key: string) => setSelected(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+  const save = async () => {
+    setSaving(true); setError('');
+    try { await onSave(selected); onClose(); } catch (err) { setError(errorMessage(err, t('projectCrew.errors.saveFailed'))); } finally { setSaving(false); }
+  };
+  return (
+    <div className="mt-2 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+      <p className="text-sm font-medium text-gray-900">{t('projectCrew.departmentHead.pickTitle')}</p>
+      <p className="text-xs text-gray-500 mb-2">{t('projectCrew.departmentHead.pickHint')}</p>
+      {options.length === 0 ? (
+        <p className="text-sm text-gray-500">{t('projectCrew.departmentHead.noDepartments')}</p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {options.map(o => (
+            <label key={o.key} className="inline-flex items-center gap-1.5 px-2.5 py-1 text-sm border border-gray-300 rounded-full bg-white cursor-pointer">
+              <input type="checkbox" checked={selected.includes(o.key)} onChange={() => toggle(o.key)} />{o.label}
+            </label>
+          ))}
+        </div>
+      )}
+      {error && <p role="alert" className="text-sm text-red-700 mt-2">{error}</p>}
+      <div className="flex justify-end gap-2 mt-3">
+        <button type="button" onClick={onClose} className="px-3 py-1.5 text-sm rounded border border-gray-300 text-gray-700 hover:bg-gray-100">{t('projectCrew.actions.cancel')}</button>
+        <button type="button" onClick={save} disabled={saving} className="px-3 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">{t('projectCrew.actions.save')}</button>
+      </div>
+    </div>
+  );
+};
+
 const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChanged }) => {
   const { t, i18n } = useTranslation();
   const lang = langOf(i18n.language);
@@ -857,6 +917,17 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
   const canManage = isOwner || (!!uid && editorIds.includes(uid));
   const isCrew = !!uid && (project.crewMemberIds || []).includes(uid);
   const canSeeSheet = canManage || isCrew;
+  const departmentHeads = useMemo(() => project.departmentHeads || {}, [project.departmentHeads]);
+  // Department head: manages roles, people and invites in their departments only.
+  const myHeadDepartments = useMemo(() => (isCrew && !canManage ? departmentHeads[uid] || [] : []), [isCrew, canManage, departmentHeads, uid]);
+  const isHead = myHeadDepartments.length > 0;
+  const canManageAny = canManage || isHead;
+  const canManagePosition = useCallback(
+    (p: { kind?: string; department?: string }) => canManage || myHeadDepartments.includes(departmentKeyOf(p)),
+    [canManage, myHeadDepartments]
+  );
+  const [contactSheetOpen, setContactSheetOpen] = useState(false);
+  const [headPickerFor, setHeadPickerFor] = useState('');
 
   const [people, setPeople] = useState<ProjectPerson[]>([]);
   const [candidates, setCandidates] = useState<ProjectCandidate[]>([]);
@@ -881,12 +952,12 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
     setLoading(true);
     const fail = (err: Error) => { console.error('[ProjectCrewCast]', err); setError(t('projectCrew.errors.loadFailed')); setLoading(false); };
     const unsubs = [subscribePositions(project.id, data => { setPositions(data); setLoading(false); }, fail)];
-    if (canManage) {
+    if (canManageAny) {
       unsubs.push(subscribePeople(project.id, setPeople, fail));
       unsubs.push(subscribeCandidates(project.id, setCandidates, fail));
     }
     return () => unsubs.forEach(u => u());
-  }, [project.id, canManage, canSeeSheet, t]);
+  }, [project.id, canManageAny, canSeeSheet, t]);
 
   // Resolve photos/names for linked accounts (sheet) or credited accounts (public view).
   const linkedUids = useMemo(() => {
@@ -961,6 +1032,10 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
   // Save a typed email onto a placeholder first (the server sends to the stored address).
   const sendInvite = async (person: ProjectPerson, options: InviteOptions, email?: string): Promise<InviteResult> => {
     if (email && email !== (person.email || '')) {
+      // Department heads can only edit people they added; otherwise the server stores it.
+      if (!canManage && person.createdBy !== uid) {
+        return invitePerson(project.id, person.id, { ...options, address: email });
+      }
       await updatePerson(project.id, person.id, { name: person.name, email, phone: person.phone, notes: person.notes });
     }
     const res = await invitePerson(project.id, person.id, options);
@@ -991,7 +1066,9 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
     const person = people.find(p => p.id === personId);
     const stillUsed = positions.some(p => p.assigneeId === personId) ||
       candidates.some(c => c.personId === personId && c.id !== exceptCandidateId);
-    if (person && !stillUsed && (person.linkState === 'unlinked' || person.linkState === 'declined')) {
+    // Department heads can only delete people they added themselves (rules).
+    const mayDelete = canManage || person?.createdBy === uid;
+    if (person && mayDelete && !stillUsed && (person.linkState === 'unlinked' || person.linkState === 'declined')) {
       await deletePerson(project.id, personId);
     }
   };
@@ -1074,14 +1151,27 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
 
   const filled = positions.filter(p => p.assigneeId).length;
 
-  const renderPersonActions = (person: ProjectPerson, at: string) => {
-    if (!canManage) return null;
+  // Departments on the sheet (as stored) keyed like the server/rules, plus Cast.
+  const departmentOptions = (() => {
+    const map = new Map<string, string>();
+    crew.forEach(p => { const k = departmentKeyOf(p); if (k && !map.has(k)) map.set(k, p.department || ''); });
+    const list = Array.from(map, ([key, label]) => ({ key, label }));
+    if (cast.length) list.push({ key: CAST_DEPARTMENT_KEY, label: t('projectCrew.kind.cast') });
+    return list;
+  })();
+  const myCrewDepartmentNames = departmentOptions
+    .filter(o => o.key !== CAST_DEPARTMENT_KEY && myHeadDepartments.includes(o.key)).map(o => o.label);
+  const headLabel = (headUid: string) => (departmentHeads[headUid] || [])
+    .map(k => departmentOptions.find(o => o.key === k)?.label || k).join(', ');
+
+  const renderPersonActions = (person: ProjectPerson, at: string, allowed = canManage) => {
+    if (!allowed) return null;
     const state = person.linkState;
     const isProjectOwner = person.linkedUid === project.owner_uid;
     const isEditor = !!person.linkedUid && editorIds.includes(person.linkedUid);
     return (
       <div className="flex flex-wrap items-center gap-2 justify-end">
-        {state !== 'linked' && (
+        {state !== 'linked' && (canManage || person.createdBy === uid) && (
           <button type="button" onClick={() => setMode({ type: 'invite', id: person.id, at, link: true })}
             title={t('projectCrew.linkAccountHint')}
             className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">
@@ -1118,7 +1208,15 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
             {t(isEditor ? 'projectCrew.actions.removeEditor' : 'projectCrew.actions.makeEditor')}
           </button>
         )}
-        {state === 'linked' && (isOwner || !isProjectOwner) && (
+        {state === 'linked' && canManage && !isProjectOwner && person.linkedUid && !editorIds.includes(person.linkedUid) && (
+          <button type="button" aria-expanded={headPickerFor === person.id}
+            onClick={() => setHeadPickerFor(headPickerFor === person.id ? '' : person.id)}
+            className={`px-2.5 py-1 text-xs rounded border ${(departmentHeads[person.linkedUid] || []).length ? 'border-teal-300 bg-teal-50 text-teal-800' : 'border-gray-300 text-gray-700 hover:bg-gray-50'}`}
+            title={t('projectCrew.departmentHead.hint')}>
+            {t('projectCrew.departmentHead.button')}
+          </button>
+        )}
+        {state === 'linked' && canManage && (isOwner || !isProjectOwner) && (
           <button type="button" onClick={() => {
             if (window.confirm(t('projectCrew.confirmRemove', { name: person.name }))) {
               // Only removing yourself changes your own access, so only then reload.
@@ -1147,6 +1245,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
     const profile = position.assigneeUid ? profiles[position.assigneeUid] : undefined;
     const isMe = !!uid && position.assigneeUid === uid;
     const muted = state === 'unlinked' || state === 'invited' || state === 'declined';
+    const posMgr = canManagePosition(position);
 
     if (mode.type === 'editPosition' && mode.id === position.id) {
       return (
@@ -1156,9 +1255,10 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
               onSave={(input, who) => savePosition(input, who, position.id)} />
           ) : (
             <PositionForm initial={position} counts={counts} {...formProps} focusWho={mode.assign}
+              fixedDepartments={canManage ? undefined : myCrewDepartmentNames}
               onSave={(input, who) => savePosition(input, who, position.id)} />
           )}
-          {person && (
+          {person && (canManage || person.createdBy === uid) && (
             <button type="button" onClick={() => setMode({ type: 'editPerson', id: person.id, at: position.id })}
               className="mt-2 text-sm text-blue-700 hover:underline">
               {t('projectCrew.actions.editContact', { name: person.name })}
@@ -1192,11 +1292,16 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
               {t(position.assigneeUid === project.owner_uid ? 'projectCrew.role.owner' : 'projectCrew.role.editor')}
             </span>
           )}
+          {position.assigneeUid && position.assigneeUid !== project.owner_uid && (departmentHeads[position.assigneeUid] || []).length > 0 && (
+            <span className="text-xs px-2 py-0.5 rounded bg-teal-50 text-teal-800" title={headLabel(position.assigneeUid)}>
+              {t('projectCrew.role.departmentHead', { departments: headLabel(position.assigneeUid) })}
+            </span>
+          )}
           {person?.editorOnAccept && state !== 'linked' && (
             <span className="text-xs px-2 py-0.5 rounded bg-violet-50 text-violet-800">{t('projectCrew.role.editorOnAccept')}</span>
           )}
           <StatePill state={state} matched={!!person?.matchedUid} member={!!person?.candidateUid} byEmail={!!person?.invitedEmail && !person?.invitedUid} />
-          {canManage && (
+          {posMgr && (
             <button type="button" onClick={() => setOpenShortlist(openShortlist === position.id ? '' : position.id)}
               aria-expanded={openShortlist === position.id}
               className={`px-2.5 py-1 text-xs rounded border ${(candidatesByPosition[position.id] || []).length ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>
@@ -1205,14 +1310,14 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
                 : t('projectCrew.shortlist.open')}
             </button>
           )}
-          {canManage && state === 'open' && (
+          {posMgr && state === 'open' && (
             <button type="button" onClick={() => setMode({ type: 'editPosition', id: position.id, assign: true })}
               className="px-2.5 py-1 text-xs rounded border border-blue-300 text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1">
               <UserPlus className="w-3 h-3" aria-hidden="true" />{t('projectCrew.actions.assign')}
             </button>
           )}
-          {canManage && person && renderPersonActions(person, position.id)}
-          {canManage && (
+          {posMgr && person && renderPersonActions(person, position.id, posMgr)}
+          {posMgr && (
             <div className="flex items-center">
               <button type="button" onClick={() => setMode({ type: 'editPosition', id: position.id })}
                 aria-label={t('projectCrew.actions.editPosition', { title: position.title })} className="p-1 text-gray-400 hover:text-gray-700">
@@ -1235,7 +1340,12 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
             }} className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">{t('projectCrew.actions.leave')}</button>
           )}
         </div>
-        {canManage && openShortlist === position.id && (
+        {person && headPickerFor === person.id && person.linkedUid && (
+          <DepartmentHeadPicker options={departmentOptions} initial={departmentHeads[person.linkedUid] || []}
+            onSave={async keys => { await setDepartmentHead(project.id, person.linkedUid as string, keys); onAccessChanged?.(); }}
+            onClose={() => setHeadPickerFor('')} />
+        )}
+        {posMgr && openShortlist === position.id && (
           <ShortlistPanel position={position} candidates={candidatesByPosition[position.id] || []} peopleById={peopleById}
             people={people} positionsByPerson={positionsByPerson} ownerUid={uid} ownerName={ownerName} ownerPhoto={ownerPhoto}
             onAdd={(who, note) => addShortlistOption(position, who, note)}
@@ -1272,7 +1382,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <h4 className="sr-only">{t(`projectCrew.kind.${kind}`)}</h4>
           <span className="text-sm text-gray-500">{count > 0 ? t(kind === 'crew' ? 'projectCrew.crewHint' : 'projectCrew.castHint') : ''}</span>
-          {canManage && !adding && (
+          {(canManage || (kind === 'crew' ? myCrewDepartmentNames.length > 0 : myHeadDepartments.includes(CAST_DEPARTMENT_KEY))) && !adding && (
             <button type="button" onClick={() => { setNotice(''); setLastAddedId(''); setMode({ type: kind === 'crew' ? 'addCrew' : 'addCast' }); }}
               className="px-3 py-1.5 text-sm rounded border border-blue-300 text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1">
               <Plus className="w-4 h-4" aria-hidden="true" />{t(kind === 'crew' ? 'projectCrew.actions.addCrew' : 'projectCrew.actions.addCast')}
@@ -1290,7 +1400,8 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
               </div>
             )}
             {kind === 'crew' ? (
-              <PositionForm counts={counts} {...formProps} onCancel={closeBoard} onSave={(input, who) => savePosition(input, who)} />
+              <PositionForm counts={counts} {...formProps} fixedDepartments={canManage ? undefined : myCrewDepartmentNames}
+                onCancel={closeBoard} onSave={(input, who) => savePosition(input, who)} />
             ) : (
               <CastForm {...formProps} onCancel={closeBoard} onSave={(input, who) => savePosition(input, who)} />
             )}
@@ -1314,7 +1425,14 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
             <span className="text-xs text-gray-500">{t('projectCrew.filledCount', { filled, total: positions.length })}</span>
           )}
         </div>
+        {canManageAny && positions.length > 0 && (
+          <button type="button" onClick={() => setContactSheetOpen(true)}
+            className="px-3 py-1.5 text-sm rounded border border-gray-300 text-gray-800 hover:bg-gray-50 inline-flex items-center gap-1.5">
+            <Contact className="w-4 h-4" aria-hidden="true" />{t('projectCrew.contactSheet.open')}
+          </button>
+        )}
       </div>
+      {contactSheetOpen && <ContactSheetDialog projectId={project.id} onClose={() => setContactSheetOpen(false)} />}
       {/* Crew and Cast as tabs so cast is never buried under a long crew list. */}
       <div className="flex gap-1 mb-5 border-b border-gray-200" role="tablist" aria-label={t('projectCrew.title')}>
         {(['crew', 'cast'] as PositionKind[]).map(k => {

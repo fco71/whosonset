@@ -1,6 +1,12 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate, useParams } from 'react-router-dom';
 import React from 'react';
 import { ProtectedRoute, PublicRoute } from './components/ProtectedRoute';
+
+// /projects/:id/manage (retired dashboard) → the project page.
+const ManageRedirect: React.FC = () => {
+  const { projectId = '' } = useParams();
+  return <Navigate to={`/projects/${encodeURIComponent(projectId)}`} replace />;
+};
 
 // Lazy load pages for better performance
 const ProducerView = lazyWithReload(() => import('./pages/ProducerView'));
@@ -41,7 +47,6 @@ const ApplicationAnalytics = lazyWithReload(() => import('./components/JobSearch
 const JobPosterAnalytics = lazyWithReload(() => import('./components/JobSearch/JobPosterAnalytics'));
 const ProjectsPage = lazyWithReload(() => import('./pages/ProjectsPage'));
 const ProjectDetailPage = lazyWithReload(() => import('./pages/ProjectDetailPage'));
-const ProjectDashboard = lazyWithReload(() => import('./pages/ProjectManagement/ProjectDashboard'));
 const AddProject = lazyWithReload(() => import('./components/AddProject'));
 const SimpleEmailTestPage = lazyWithReload(() => import('./pages/SimpleEmailTestPage'));
 const EmailIntegrationTestPage = lazyWithReload(() => import('./pages/EmailIntegrationTestPage'));
@@ -145,13 +150,10 @@ export function createAppRouter() {
                 </ProtectedRoute>
               ) 
             },
-            { 
-              path: 'projects/:projectId/manage', 
-              element: (
-                <ProtectedRoute>
-                  <ProjectDashboard />
-                </ProtectedRoute>
-              ) 
+            {
+              // The old project dashboard was retired; old links land on the project page.
+              path: 'projects/:projectId/manage',
+              element: <ManageRedirect />
             },
             {
               // Teacher-only page that lists students who selected this user as

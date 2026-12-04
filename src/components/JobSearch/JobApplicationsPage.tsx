@@ -8,10 +8,14 @@ import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'react-hot-toast';
 import { Avatar, AvatarImage, AvatarFallback } from '../ui/Avatar';
 import { avatarStyle } from '../../utilities/avatarColor';
+import { useTranslation } from 'react-i18next';
+import { errorMessage, hireApplicant } from '../../services/projectCrewCastService';
 
 const JobApplicationsPage: React.FC = () => {
   const { jobId } = useParams<{ jobId: string }>();
   const { currentUser } = useAuth();
+  const { t } = useTranslation();
+  const [hiringId, setHiringId] = useState('');
   const [job, setJob] = useState<JobPosting | null>(null);
   const [applications, setApplications] = useState<JobApplication[]>([]);
   const [applicantProfiles, setApplicantProfiles] = useState<{[key: string]: any}>({});
@@ -148,6 +152,27 @@ const JobApplicationsPage: React.FC = () => {
     rejected: applications.filter(app => app.status === 'rejected').length,
   };
 
+  // Linked to a project role (set on the job post): Hire assigns + sends the crew invite.
+  const linkedRole = job && (job as any).projectId && (job as any).positionId
+    ? { projectId: (job as any).projectId as string, title: ((job as any).positionTitle as string) || job.title, projectName: job.projectName || '' }
+    : null;
+  const jobClosed = job?.status === 'closed';
+
+  const hire = async (application: JobApplication) => {
+    const name = applicantProfiles[application.applicantId]?.name || t('jobHire.thisApplicant');
+    if (!linkedRole || !window.confirm(t('jobHire.confirm', { name, role: linkedRole.title, project: linkedRole.projectName }))) return;
+    setHiringId(application.id);
+    try {
+      const res = await hireApplicant(application.id);
+      toast.success(t(res.status === 'linked' ? 'jobHire.doneLinked' : 'jobHire.done', { name, role: linkedRole.title }));
+      await loadJobAndApplications();
+    } catch (err) {
+      toast.error(errorMessage(err, t('jobHire.failed')));
+    } finally {
+      setHiringId('');
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gray-50">
@@ -189,6 +214,12 @@ const JobApplicationsPage: React.FC = () => {
               <p className="text-xl font-light text-gray-600">
                 {job.department} • {job.location} • {applications.length} applications
               </p>
+              {linkedRole && (
+                <p className="mt-2 text-sm text-violet-800">
+                  {t(jobClosed ? 'jobHire.linkedClosed' : 'jobHire.linked', { role: linkedRole.title, project: linkedRole.projectName })}{' '}
+                  <Link to={`/projects/${linkedRole.projectId}`} className="underline">{t('jobHire.openProject')}</Link>
+                </p>
+              )}
             </div>
             <Link
               to={`/jobs/${job.id}`}
@@ -334,6 +365,13 @@ const JobApplicationsPage: React.FC = () => {
                         </p>
                       )}
                       <div className="flex gap-2">
+                        {linkedRole && !jobClosed && application.status !== 'hired' && application.status !== 'withdrawn' && (
+                          <button type="button" onClick={() => hire(application)} disabled={!!hiringId}
+                            title={t('jobHire.buttonHint', { role: linkedRole.title })}
+                            className="px-4 py-2 text-sm bg-violet-600 text-white font-medium rounded-lg hover:bg-violet-700 transition-colors disabled:opacity-50">
+                            {hiringId === application.id ? t('jobHire.hiring') : t('jobHire.button')}
+                          </button>
+                        )}
                         <Link
                           to={`/applications/${application.id}`}
                           className="px-4 py-2 text-sm bg-gray-900 text-white font-light rounded-lg hover:bg-gray-800 transition-colors"

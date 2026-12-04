@@ -214,3 +214,77 @@ export function planWorkspaceSync(input: {
   add.forEach((uid) => nextSynced.add(uid));
   return { add, remove, synced: [...nextSynced].sort() };
 }
+
+// --- Department heads (Projects.departmentHeads: { uid: departmentKey[] }) ---
+// A department key is the crew department lowercased, or CAST_DEPARTMENT for cast.
+// firestore.rules compares the same way (department.lower()).
+export function positionDepartmentKey(position: { kind?: unknown; department?: unknown }): string {
+  return position.kind === "cast" ? CAST_DEPARTMENT : str(position.department).toLowerCase();
+}
+
+export function headDepartmentsOf(project: { departmentHeads?: unknown }, uid: string): string[] {
+  const heads = project.departmentHeads;
+  if (!uid || !heads || typeof heads !== "object") return [];
+  const list = (heads as Record<string, unknown>)[uid];
+  return Array.isArray(list) ? list.filter((d): d is string => typeof d === "string" && d.length > 0) : [];
+}
+
+// Clean a department list from a client: unique keys, cast marker kept, at most 20.
+export function normalizeDepartmentKeys(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const out = new Set<string>();
+  for (const value of input) {
+    if (typeof value !== "string") continue;
+    const key = value === CAST_DEPARTMENT ? CAST_DEPARTMENT : value.trim().toLowerCase().slice(0, 80);
+    if (key) out.add(key);
+    if (out.size >= 20) break;
+  }
+  return Array.from(out).sort();
+}
+
+// A department head may act on a person only if that person holds a position in one of
+// the head's departments.
+export function headCoversPerson(headDepartments: string[], personId: string, positions: PositionLike[]): boolean {
+  if (headDepartments.length === 0 || !personId) return false;
+  return positions.some((p) => p.assigneeId === personId && headDepartments.includes(positionDepartmentKey(p)));
+}
+
+// Department heads must be on the crew; drop anyone who left (and empty entries).
+export function prunedDepartmentHeads(heads: unknown, crewMemberIds: string[], ownerUid: string): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  if (!heads || typeof heads !== "object") return out;
+  for (const [uid, list] of Object.entries(heads as Record<string, unknown>)) {
+    if (uid === ownerUid || !crewMemberIds.includes(uid)) continue;
+    const depts = normalizeDepartmentKeys(list);
+    if (depts.length) out[uid] = depts;
+  }
+  return out;
+}
+
+// --- Contact sheet ---
+export interface ContactRow {
+  kind: "crew" | "cast";
+  department: string;
+  title: string;
+  name: string;
+  email: string;
+  phone: string;
+  status: "on_crew" | "invited" | "not_invited" | "open";
+  order: number;
+}
+
+export function contactStatusOf(position: PositionLike): ContactRow["status"] {
+  if (!position.assigneeId) return "open";
+  const state = str(position.assigneeState);
+  if (state === "linked") return "on_crew";
+  if (state === "invited") return "invited";
+  return "not_invited";
+}
+
+// Crew first (department order), then cast, each by the sheet's own order.
+export function sortContactRows(rows: ContactRow[]): ContactRow[] {
+  return [...rows].sort((a, b) =>
+    (a.kind === b.kind ? 0 : a.kind === "crew" ? -1 : 1) ||
+    a.order - b.order ||
+    a.title.localeCompare(b.title));
+}

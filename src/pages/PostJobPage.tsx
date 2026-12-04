@@ -7,6 +7,7 @@ import Select, { SingleValue, ActionMeta } from 'react-select';
 import Card, { CardHeader, CardTitle, CardDescription, CardBody } from '../components/ui/Card';
 import { createJobPosting, getJobPostingById } from '../services/api/jobService';
 import { useAuth } from '../contexts/AuthContext';
+import JobProjectRolePicker, { JobProjectRole } from '../components/JobSearch/JobProjectRolePicker';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 
@@ -104,6 +105,7 @@ const PostJobPage: React.FC = (): JSX.Element => {
   const [isFormValid, setIsFormValid] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
+  const [projectRole, setProjectRole] = useState<JobProjectRole | null>(null);
   
   // Initialize form state with default values
   const [formData, setFormData] = useState<JobFormData>({
@@ -368,8 +370,14 @@ const PostJobPage: React.FC = (): JSX.Element => {
         showSalary: formData.showSalary !== undefined ? formData.showSalary : true,
         
         // Project Info
-        projectName: formData.projectName || '',
+        projectName: formData.projectName || projectRole?.projectName || '',
         projectLink: formData.projectLink || '',
+        // Linked project role (Hire → crew invite); only when a role was picked.
+        ...(projectRole?.positionId ? {
+          projectId: projectRole.projectId,
+          positionId: projectRole.positionId,
+          positionTitle: projectRole.positionTitle
+        } : {}),
         projectType: (formData.projectType || 'other') as 'feature' | 'short' | 'tv' | 'commercial' | 'music_video' | 'corporate' | 'documentary' | 'other',
         
         // Timeline
@@ -589,6 +597,9 @@ const PostJobPage: React.FC = (): JSX.Element => {
             </div>
 
             {/* Compensation Section */}
+            {/* Optional: the open role on one of my projects this job fills. */}
+            <JobProjectRolePicker uid={currentUser.uid} value={projectRole} onChange={setProjectRole} />
+
             <fieldset className="border border-gray-200 rounded-md p-4 mb-4">
               <legend className="text-base font-medium text-gray-900 px-2">{t('postJob.compensation')}</legend>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">

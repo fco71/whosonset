@@ -9,7 +9,15 @@ import {
   projectWorkspaceTargets,
   CAST_DEPARTMENT,
   normalizeEmail,
-  sameStringSet
+  sameStringSet,
+  positionDepartmentKey,
+  headDepartmentsOf,
+  normalizeDepartmentKeys,
+  headCoversPerson,
+  prunedDepartmentHeads,
+  contactStatusOf,
+  sortContactRows,
+  ContactRow
 } from './projectCrewModel';
 
 describe('projectCrewModel', () => {
@@ -108,5 +116,39 @@ describe('projectCrewModel', () => {
     // Switching to manual stops syncing and keeps everyone.
     expect(planWorkspaceSync({ target: ['x'], memberIds: ['owner', 'a'], syncedIds: ['a'], ownerId: 'owner', manual: true }))
       .toEqual({ add: [], remove: [], synced: [] });
+  });
+
+  it('keys departments the way the rules do', () => {
+    expect(positionDepartmentKey({ kind: 'crew', department: ' Cámara ' })).toBe('cámara');
+    expect(positionDepartmentKey({ kind: 'cast', department: 'Lead' })).toBe(CAST_DEPARTMENT);
+    expect(normalizeDepartmentKeys(['Camera', 'camera ', '__cast', '', 5])).toEqual(['__cast', 'camera']);
+    expect(headDepartmentsOf({ departmentHeads: { u1: ['camera'] } }, 'u1')).toEqual(['camera']);
+    expect(headDepartmentsOf({ departmentHeads: { u1: ['camera'] } }, 'u2')).toEqual([]);
+  });
+
+  it('lets a head act only on people in their departments', () => {
+    const positions = [
+      { id: 'a', kind: 'crew', department: 'Camera', assigneeId: 'p1' },
+      { id: 'b', kind: 'crew', department: 'Sound', assigneeId: 'p2' },
+      { id: 'c', kind: 'cast', title: 'Papolo', assigneeId: 'p3' }
+    ];
+    expect(headCoversPerson(['camera'], 'p1', positions)).toBe(true);
+    expect(headCoversPerson(['camera'], 'p2', positions)).toBe(false);
+    expect(headCoversPerson([CAST_DEPARTMENT], 'p3', positions)).toBe(true);
+    expect(headCoversPerson([], 'p1', positions)).toBe(false);
+  });
+
+  it('drops department heads who left the crew', () => {
+    expect(prunedDepartmentHeads({ u1: ['camera'], u2: ['sound'], owner: ['art'], u3: [] }, ['u1', 'u3', 'owner'], 'owner'))
+      .toEqual({ u1: ['camera'] });
+  });
+
+  it('orders the contact sheet crew first, then cast', () => {
+    const row = (kind: 'crew' | 'cast', order: number, title: string): ContactRow =>
+      ({ kind, order, title, department: '', name: '', email: '', phone: '', status: 'open' });
+    expect(sortContactRows([row('cast', 1, 'A'), row('crew', 200, 'B'), row('crew', 100, 'C')]).map(r => r.title))
+      .toEqual(['C', 'B', 'A']);
+    expect(contactStatusOf({ id: 'x', assigneeId: 'p', assigneeState: 'linked' })).toBe('on_crew');
+    expect(contactStatusOf({ id: 'x' })).toBe('open');
   });
 });

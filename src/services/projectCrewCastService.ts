@@ -37,6 +37,7 @@ export interface ProjectPerson {
   invitedAt?: { toDate(): Date } | null;
   lastInviteEmailAt?: { toDate(): Date } | null;
   editorOnAccept?: boolean; // owner pre-marked: becomes editor when they accept (server-written)
+  createdBy?: string;
 }
 
 export interface ProjectPosition {
@@ -104,6 +105,9 @@ export interface InviteOptions {
   app: boolean;
   email: boolean;
   message?: string;
+  // Email typed in the invite dialog by someone who can't edit this person's record
+  // (a department head on a producer's placeholder): the server saves it.
+  address?: string;
 }
 export interface InviteResult {
   status: string;
@@ -126,6 +130,46 @@ const unlinkCallable = httpsCallable<{ projectId: string; personId: string }, { 
 const setEditorCallable = httpsCallable<{ projectId: string; uid?: string; personId?: string; editor: boolean }, { status: string }>(
   functions, 'setProjectEditor'
 );
+
+// --- Department heads ---
+export const CAST_DEPARTMENT_KEY = '__cast';
+// Same key the server and rules use: crew department lowercased, or '__cast' for cast.
+export function departmentKeyOf(position: { kind?: string; department?: string }): string {
+  return position.kind === 'cast' ? CAST_DEPARTMENT_KEY : (position.department || '').trim().toLowerCase();
+}
+
+const setDepartmentHeadCallable = httpsCallable<{ projectId: string; uid: string; departments: string[] }, { departments: string[] }>(
+  functions, 'setDepartmentHead'
+);
+export async function setDepartmentHead(projectId: string, uid: string, departments: string[]): Promise<string[]> {
+  return (await setDepartmentHeadCallable({ projectId, uid, departments })).data.departments;
+}
+
+// --- Contact sheet ---
+export interface ContactRow {
+  kind: 'crew' | 'cast';
+  department: string;
+  title: string;
+  name: string;
+  email: string;
+  phone: string;
+  status: 'on_crew' | 'invited' | 'not_invited' | 'open';
+  order: number;
+}
+const contactSheetCallable = httpsCallable<{ projectId: string }, { projectName: string; rows: ContactRow[] }>(
+  functions, 'getProjectContactSheet'
+);
+export async function getContactSheet(projectId: string): Promise<{ projectName: string; rows: ContactRow[] }> {
+  return (await contactSheetCallable({ projectId })).data;
+}
+
+// --- Hire from a job post linked to a project role ---
+const hireCallable = httpsCallable<{ applicationId: string }, { status: string; projectId: string; personId: string }>(
+  functions, 'hireApplicant'
+);
+export async function hireApplicant(applicationId: string): Promise<{ status: string; projectId: string }> {
+  return (await hireCallable({ applicationId })).data;
+}
 
 export async function setProjectEditor(projectId: string, uid: string, editor: boolean): Promise<void> {
   await setEditorCallable({ projectId, uid, editor });

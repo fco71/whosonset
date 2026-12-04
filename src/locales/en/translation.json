@@ -2384,7 +2384,8 @@
       "editorOnAccept": "Editor when they join",
       "editorOnAcceptOn": "Editor when they join ✓",
       "linkAccount": "Link account",
-      "changeAccount": "Change account"
+      "changeAccount": "Change account",
+      "cancel": "Cancel"
     },
     "empty": {
       "crew": "No crew positions yet.",
@@ -2433,6 +2434,10 @@
       "editor": {
         "title": "You can now edit a project",
         "body": "{{owner}} made you an editor of {{project}}: you can manage its crew and cast and edit its details."
+      },
+      "departmentHead": {
+        "title": "You're a department head",
+        "body": "{{owner}} made you a department head on {{project}}: you can add roles and invite people in your department."
       }
     },
     "board": {
@@ -2502,7 +2507,8 @@
     "role": {
       "editor": "Editor",
       "owner": "Owner",
-      "editorOnAccept": "Editor on join"
+      "editorOnAccept": "Editor on join",
+      "departmentHead": "Head: {{departments}}"
     },
     "editorHint": "Editors can manage crew and cast, send invites and edit the project's details. Only you can delete the project or change editors.",
     "editorOnAcceptHint": "They become an editor automatically when they accept your invite: they can manage crew and cast and edit the project's details.",
@@ -2519,7 +2525,43 @@
       "confirmReplace": "{{current}} currently holds this role. Replace with {{name}}? {{current}} goes back to the options.",
       "chosen": "{{name}} now holds {{title}}. Invite them when you're ready."
     },
-    "linkAccountHint": "Say which site account this person is, even if the name differs (Jane Doe → Jane Doe Smith)."
+    "linkAccountHint": "Say which site account this person is, even if the name differs (Jane Doe → Jane Doe Smith).",
+    "contactSheet": {
+      "open": "Contact sheet",
+      "title": "Contact sheet",
+      "privacyNote": "Private: only for people who manage this crew. Share it responsibly.",
+      "close": "Close",
+      "includeOpen": "Include open roles",
+      "downloadCsv": "Download CSV",
+      "print": "Print / Save PDF",
+      "empty": "No one assigned yet.",
+      "loadFailed": "Couldn't load the contact sheet.",
+      "popupBlocked": "Your browser blocked the print window. Allow pop-ups for this site and try again.",
+      "printTitle": "{{project}} — Contact sheet",
+      "printSubtitle": "Confidential · {{date}}",
+      "fileName": "contact-sheet",
+      "columns": {
+        "department": "Department",
+        "role": "Role",
+        "name": "Name",
+        "email": "Email",
+        "phone": "Phone",
+        "status": "Status"
+      },
+      "status": {
+        "on_crew": "On crew",
+        "invited": "Waiting to accept",
+        "not_invited": "Not invited yet",
+        "open": "Open"
+      }
+    },
+    "departmentHead": {
+      "button": "Department head",
+      "hint": "Let them add roles, add people and send invites in the departments you choose.",
+      "pickTitle": "Head of which departments?",
+      "pickHint": "They can add and edit roles, add people, use the options list and invite people in these departments only.",
+      "noDepartments": "Add roles to the crew list first."
+    }
   },
   "notFoundPage": {
     "title": "Page not found",
@@ -2587,5 +2629,26 @@
     "privacy": "Privacy policy",
     "terms": "Terms of service",
     "copyright": "© {{year}} My Film Jobs. All rights reserved."
+  },
+  "jobHire": {
+    "linkTitle": "Fill a role on my project (optional)",
+    "linkHint": "Link this job to an open role on one of your projects. When you hire someone, they get the crew invite for that role and this job closes.",
+    "project": "Project",
+    "noProject": "No project",
+    "role": "Open role",
+    "pickRole": "Choose a role",
+    "noOpenRoles": "No open roles on this project",
+    "pickProjectFirst": "Choose a project first",
+    "thisApplicant": "this applicant",
+    "confirm": "Hire {{name}} as {{role}} on {{project}}? They get the crew invite and this job closes.",
+    "done": "{{name}} was hired: the crew invite for {{role}} is on its way.",
+    "doneLinked": "{{name}} was hired as {{role}}.",
+    "failed": "Couldn't complete the hire.",
+    "button": "Hire",
+    "buttonHint": "Assign to {{role}}, send the crew invite and close this job",
+    "hiring": "Hiring…",
+    "linked": "Hiring for {{role}} on {{project}}.",
+    "linkedClosed": "Filled: {{role}} on {{project}}.",
+    "openProject": "Open project"
   }
 }

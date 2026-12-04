@@ -45,6 +45,10 @@ export interface JobPostingBase {
   // Project Info
   projectName?: string;
   projectLink?: string;
+  // Optional link to an open role on one of the poster's projects (enables Hire → crew invite).
+  projectId?: string;
+  positionId?: string;
+  positionTitle?: string;
   projectType: 'feature' | 'short' | 'tv' | 'commercial' | 'music_video' | 'corporate' | 'documentary' | 'other';
   
   // Timeline

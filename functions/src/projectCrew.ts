@@ -12,6 +12,14 @@ import {
   assigneeFieldsFor,
   computeCredits,
   computeCrewMemberIds,
+  ContactRow,
+  contactStatusOf,
+  headCoversPerson,
+  headDepartmentsOf,
+  normalizeDepartmentKeys,
+  positionDepartmentKey,
+  prunedDepartmentHeads,
+  sortContactRows,
   inviteDocId,
   normalizeEmail,
   PersonLike,
@@ -61,6 +69,20 @@ export function canManageProject(project: admin.firestore.DocumentData, uid: str
   if (project.owner_uid === uid) return true;
   const editors = Array.isArray(project.editorIds) ? project.editorIds : [];
   return editors.includes(uid);
+}
+
+// Owner/editor, or a department head acting on someone who holds a position in their
+// department (Projects.departmentHeads, server-written by setDepartmentHead).
+async function canManagePerson(
+  project: { ref: admin.firestore.DocumentReference; data: admin.firestore.DocumentData },
+  uid: string,
+  personId: string
+): Promise<boolean> {
+  if (canManageProject(project.data, uid)) return true;
+  const departments = headDepartmentsOf(project.data, uid);
+  if (departments.length === 0) return false;
+  const positions = await project.ref.collection("positions").where("assigneeId", "==", personId).get();
+  return headCoversPerson(departments, personId, positions.docs.map((d) => ({ id: d.id, ...d.data() })));
 }
 
 function requireUid(request: { auth?: { uid: string } }): string {
@@ -160,6 +182,11 @@ export async function syncProjectCrew(projectId: string): Promise<void> {
   const editors = Array.isArray(project.editorIds) ? project.editorIds.filter((id: unknown) => typeof id === "string") : [];
   const keptEditors = editors.filter((id: string) => crewMemberIds.includes(id) && id !== project.owner_uid);
   if (keptEditors.length !== editors.length) update.editorIds = keptEditors;
+  // Department heads must be on the crew too.
+  if (project.departmentHeads && typeof project.departmentHeads === "object") {
+    const keptHeads = prunedDepartmentHeads(project.departmentHeads, crewMemberIds, str(project.owner_uid));
+    if (JSON.stringify(keptHeads) !== JSON.stringify(project.departmentHeads)) update.departmentHeads = keptHeads;
+  }
   if (!sameStringSet(project.crewMemberIds, crewMemberIds)) update.crewMemberIds = crewMemberIds;
   if (!sameCredits(project.credits, credits)) update.credits = credits;
   if (Object.keys(update).length) {
@@ -236,15 +263,44 @@ async function sendInviteEmail(input: {
 export const inviteProjectPerson = onCall({ region: REGION, secrets: [smtpUser, smtpPass, emailFrom] }, async (request) => {
   const callerId = requireUid(request);
   const { projectId, personId } = requireIds(request.data);
-  const wantApp = request.data?.app !== false;
-  const wantEmail = request.data?.email === true;
-  const message = str(request.data?.message).slice(0, 500);
-  if (!wantApp && !wantEmail) throw new HttpsError("invalid-argument", "Choose how to send the invite.");
-
   const project = await loadProject(projectId);
-  if (!canManageProject(project.data, callerId)) {
-    throw new HttpsError("permission-denied", "Only the project owner or an editor can invite crew.");
+  if (!await canManagePerson(project, callerId, personId)) {
+    throw new HttpsError("permission-denied", "Only the project owner, an editor or this department's head can invite them.");
   }
+  // An email typed in the invite dialog by someone who can't edit the person record.
+  const address = normalizeEmail(request.data?.address);
+  if (address) {
+    if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+      throw new HttpsError("invalid-argument", "That email address doesn't look right.");
+    }
+    const personRef = project.ref.collection("people").doc(personId);
+    const current = (await personRef.get()).data() || {};
+    if (current.linkState !== "linked" && normalizeEmail(current.email) !== address) {
+      await personRef.update({ email: address, emailLower: address, updatedAt: now() });
+    }
+  }
+  return sendProjectInvite({
+    callerId, project, projectId, personId,
+    wantApp: request.data?.app !== false,
+    wantEmail: request.data?.email === true,
+    message: str(request.data?.message).slice(0, 500),
+    targetUid: str(request.data?.uid)
+  });
+});
+
+// The invite itself (authorization is the caller's job). Also used by hireApplicant.
+export async function sendProjectInvite(input: {
+  callerId: string;
+  project: { ref: admin.firestore.DocumentReference; data: admin.firestore.DocumentData };
+  projectId: string;
+  personId: string;
+  wantApp: boolean;
+  wantEmail: boolean;
+  message: string;
+  targetUid?: string;
+}): Promise<{ status: string; email?: string }> {
+  const { callerId, project, projectId, personId, wantApp, wantEmail, message } = input;
+  if (!wantApp && !wantEmail) throw new HttpsError("invalid-argument", "Choose how to send the invite.");
   const peopleRef = project.ref.collection("people");
   const personRef = peopleRef.doc(personId);
   const personSnap = await personRef.get();
@@ -255,7 +311,7 @@ export const inviteProjectPerson = onCall({ region: REGION, secrets: [smtpUser, 
   }
 
   // Which account (if any) this invite goes to.
-  const targetUid = str(request.data?.uid) || str(personData.candidateUid) || str(personData.matchedUid);
+  const targetUid = str(input.targetUid) || str(personData.candidateUid) || str(personData.matchedUid);
   let accountEmail = "";
   if (targetUid) {
     try {
@@ -360,7 +416,7 @@ export const inviteProjectPerson = onCall({ region: REGION, secrets: [smtpUser, 
 
   await syncProjectCrew(projectId);
   return { status: "invited", email: emailStatus };
-});
+}
 
 // Invitee accepts or declines. Requires a verified email so an unverified account created
 // with someone else's address can't claim their spot.
@@ -459,7 +515,7 @@ export const cancelProjectInvite = onCall({ region: REGION }, async (request) =>
   const callerId = requireUid(request);
   const { projectId, personId } = requireIds(request.data);
   const project = await loadProject(projectId);
-  if (!canManageProject(project.data, callerId)) {
+  if (!await canManagePerson(project, callerId, personId)) {
     throw new HttpsError("permission-denied", "Only the project owner or an editor can withdraw invites.");
   }
   const personRef = project.ref.collection("people").doc(personId);
@@ -585,6 +641,110 @@ export const setProjectEditor = onCall({ region: REGION }, async (request) => {
     });
   }
   return { status: makeEditor ? "editor" : "removed" };
+});
+
+// Owner or editor makes an accepted crew member head of one or more departments
+// (crew departments as named on positions, or "__cast"). Empty list removes the role.
+export const setDepartmentHead = onCall({ region: REGION }, async (request) => {
+  const callerId = requireUid(request);
+  const projectId = str(request.data?.projectId);
+  const targetUid = str(request.data?.uid);
+  if (!projectId || projectId.includes("/") || !targetUid) {
+    throw new HttpsError("invalid-argument", "A project and a crew member are required.");
+  }
+  const departments = normalizeDepartmentKeys(request.data?.departments);
+  const project = await loadProject(projectId);
+  if (!canManageProject(project.data, callerId)) {
+    throw new HttpsError("permission-denied", "Only the project owner or an editor can choose department heads.");
+  }
+  if (targetUid === project.data.owner_uid) {
+    throw new HttpsError("failed-precondition", "The owner already manages every department.");
+  }
+  const crew = Array.isArray(project.data.crewMemberIds) ? project.data.crewMemberIds : [];
+  if (departments.length && !crew.includes(targetUid)) {
+    throw new HttpsError("failed-precondition", "Only people who accepted their invite can be department heads.");
+  }
+  const before = headDepartmentsOf(project.data, targetUid);
+  await project.ref.update({
+    [`departmentHeads.${targetUid}`]: departments.length ? departments : del(),
+    lastUpdated: now()
+  });
+  const added = departments.filter((d) => !before.includes(d));
+  if (added.length) {
+    const ownerName = await displayNameFor(callerId, "The producer");
+    const projectName = str(project.data.projectName) || "a project";
+    await notify({
+      userId: targetUid,
+      type: "project_department_head",
+      title: "You're a department head",
+      body: `${ownerName} made you a department head on ${projectName}: you can add roles and invite people in your department.`,
+      titleKey: "projectCrew.notifications.departmentHead.title",
+      bodyKey: "projectCrew.notifications.departmentHead.body",
+      i18nParams: { owner: ownerName, project: projectName },
+      projectId,
+      senderId: callerId,
+      senderName: ownerName
+    });
+  }
+  return { departments };
+});
+
+// Contact sheet: every assigned role with name, email and phone. Owner/editors get the
+// whole project; a department head gets their departments. For people who accepted,
+// contacts come from their own profile (private contact), then what producers typed,
+// then their account email.
+export const getProjectContactSheet = onCall({ region: REGION }, async (request) => {
+  const callerId = requireUid(request);
+  const projectId = str(request.data?.projectId);
+  if (!projectId || projectId.includes("/")) throw new HttpsError("invalid-argument", "A project is required.");
+  const project = await loadProject(projectId);
+  const full = canManageProject(project.data, callerId);
+  const departments = full ? [] : headDepartmentsOf(project.data, callerId);
+  if (!full && departments.length === 0) {
+    throw new HttpsError("permission-denied", "Only the project owner, editors and department heads can see contacts.");
+  }
+  const [positionsSnap, peopleSnap] = await Promise.all([
+    project.ref.collection("positions").get(),
+    project.ref.collection("people").get()
+  ]);
+  const people = new Map(peopleSnap.docs.map((d) => [d.id, d.data() || {}]));
+  const positions = positionsSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() } as PositionLike & { order?: unknown }))
+    .filter((p) => full || departments.includes(positionDepartmentKey(p)));
+
+  const linkedUids = Array.from(new Set(positions.map((p) => str(p.assigneeUid)).filter(Boolean)));
+  const contactByUid = new Map<string, { name: string; email: string; phone: string }>();
+  await Promise.all(linkedUids.map(async (uid) => {
+    const [profile, privateContact, account] = await Promise.all([
+      db().collection("crewProfiles").doc(uid).get(),
+      db().collection("crewProfiles").doc(uid).collection("private").doc("contact").get(),
+      admin.auth().getUser(uid).catch(() => null)
+    ]);
+    const prof = profile.data() || {};
+    const priv = privateContact.data() || {};
+    contactByUid.set(uid, {
+      name: str(prof.name) || str(prof.displayName),
+      email: str(priv.email) || str(account?.email),
+      phone: str(priv.phone)
+    });
+  }));
+
+  const rows: ContactRow[] = positions.map((p) => {
+    const person = p.assigneeId ? people.get(str(p.assigneeId)) || {} : {};
+    const uid = str(p.assigneeUid);
+    const account = uid ? contactByUid.get(uid) : undefined;
+    return {
+      kind: p.kind === "cast" ? "cast" : "crew",
+      department: str(p.department),
+      title: str(p.title),
+      name: account?.name || str(person.name) || str(p.assigneeName),
+      email: account?.email || str(person.email),
+      phone: account?.phone || str(person.phone),
+      status: contactStatusOf(p),
+      order: typeof p.order === "number" ? p.order : 0
+    };
+  });
+  return { projectName: str(project.data.projectName), rows: sortContactRows(rows) };
 });
 
 async function deleteCandidates(

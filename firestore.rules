@@ -1318,7 +1318,7 @@ service cloud.firestore {
       // access to accounts that never accepted an invite.
       allow create: if signedIn() &&
         request.resource.data.owner_uid == request.auth.uid &&
-        !request.resource.data.keys().hasAny(['credits', 'crewMembers', 'invitedCrewMembers', 'crewMembersMigratedAt', 'editorIds']) &&
+        !request.resource.data.keys().hasAny(['credits', 'crewMembers', 'invitedCrewMembers', 'crewMembersMigratedAt', 'editorIds', 'departmentHeads']) &&
         (!('crewMemberIds' in request.resource.data) || request.resource.data.crewMemberIds == []);
       // Owner or an editor (editorIds, set only by the setProjectEditor callable) may edit
       // project details; neither can touch server-owned crew/editor fields or the owner.
@@ -1329,7 +1329,7 @@ service cloud.firestore {
         ) &&
         request.resource.data.owner_uid == resource.data.owner_uid &&
         !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['crewMemberIds', 'credits', 'crewMembers', 'invitedCrewMembers', 'crewMembersMigratedAt', 'editorIds']);
+          .hasAny(['crewMemberIds', 'credits', 'crewMembers', 'invitedCrewMembers', 'crewMembersMigratedAt', 'editorIds', 'departmentHeads']);
       allow delete: if signedIn() && resource.data.owner_uid == request.auth.uid;
 
       function isThisProjectOwner() {
@@ -1350,6 +1350,32 @@ service cloud.firestore {
         return signedIn() &&
           project.get('crewMemberIds', []) is list &&
           project.get('crewMemberIds', []).hasAny([request.auth.uid]);
+      }
+
+      // Department heads (Projects.departmentHeads: { uid: [departmentKey] }, written only by
+      // the setDepartmentHead callable). Key = crew department lowercased, or '__cast'.
+      function myHeadDepartments() {
+        let heads = get(/databases/$(database)/documents/Projects/$(projectId)).data.get('departmentHeads', {});
+        return signedIn() && heads is map ? heads.get(request.auth.uid, []) : [];
+      }
+
+      function isAnyDepartmentHead() {
+        let depts = myHeadDepartments();
+        return depts is list && depts.size() > 0;
+      }
+
+      function departmentKeyOf(data) {
+        return data.kind == 'cast' ? '__cast' :
+          (data.get('department', '') is string ? data.get('department', '').lower() : '');
+      }
+
+      function isHeadOf(data) {
+        let depts = myHeadDepartments();
+        return depts is list && depts.hasAny([departmentKeyOf(data)]);
+      }
+
+      function isHeadOfPosition(positionId) {
+        return isHeadOf(get(/databases/$(database)/documents/Projects/$(projectId)/positions/$(positionId)).data);
       }
 
       function optionalString(data, field, maxLen) {
@@ -1374,19 +1400,24 @@ service cloud.firestore {
       }
 
       match /people/{personId} {
-        allow read: if isThisProjectManager();
-        allow create: if isThisProjectManager() &&
+        // Department heads read the list (to pick people) and may add people; they edit
+        // or delete only people they added themselves.
+        allow read: if isThisProjectManager() || isAnyDepartmentHead();
+        allow create: if (isThisProjectManager() ||
+            (isAnyDepartmentHead() && request.resource.data.get('createdBy', '') == request.auth.uid)) &&
           request.resource.data.keys().hasOnly(
             ['name', 'email', 'emailLower', 'phone', 'notes', 'candidateUid', 'linkState', 'createdAt', 'updatedAt', 'createdBy']
           ) &&
           request.resource.data.linkState == 'unlinked' &&
           validPerson(request.resource.data);
-        allow update: if isThisProjectManager() &&
+        allow update: if (isThisProjectManager() ||
+            (isAnyDepartmentHead() && resource.data.get('createdBy', '') == request.auth.uid)) &&
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['name', 'email', 'emailLower', 'phone', 'notes', 'candidateUid', 'updatedAt']) &&
           validPerson(request.resource.data);
         // Linked or invited people are unlinked/withdrawn through callables first.
-        allow delete: if isThisProjectManager() &&
+        allow delete: if (isThisProjectManager() ||
+            (isAnyDepartmentHead() && resource.data.get('createdBy', '') == request.auth.uid)) &&
           resource.data.get('linkState', 'unlinked') in ['unlinked', 'declined'];
       }
 
@@ -1408,16 +1439,17 @@ service cloud.firestore {
 
       match /positions/{positionId} {
         allow read: if isThisProjectManager() || isThisProjectCrew();
-        allow create: if isThisProjectManager() &&
+        allow create: if (isThisProjectManager() || isHeadOf(request.resource.data)) &&
           request.resource.data.keys().hasOnly(
             ['kind', 'department', 'title', 'order', 'assigneeId', 'notes', 'createdAt', 'updatedAt', 'createdBy']
           ) &&
           validPosition(request.resource.data);
-        allow update: if isThisProjectManager() &&
+        // A department head can't move a role out of (or into) a department they don't head.
+        allow update: if (isThisProjectManager() || (isHeadOf(resource.data) && isHeadOf(request.resource.data))) &&
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['kind', 'department', 'title', 'order', 'assigneeId', 'notes', 'updatedAt']) &&
           validPosition(request.resource.data);
-        allow delete: if isThisProjectManager();
+        allow delete: if isThisProjectManager() || isHeadOf(resource.data);
       }
 
       // Shortlist ("boneyard"): options for a position before deciding. Private to the
@@ -1432,14 +1464,14 @@ service cloud.firestore {
       }
 
       match /candidates/{candidateId} {
-        allow read: if isThisProjectManager();
-        allow create: if isThisProjectManager() &&
+        allow read: if isThisProjectManager() || isAnyDepartmentHead();
+        allow create: if (isThisProjectManager() || isHeadOfPosition(request.resource.data.positionId)) &&
           request.resource.data.keys().hasOnly(['positionId', 'personId', 'note', 'order', 'createdAt', 'updatedAt', 'createdBy']) &&
           validCandidate(request.resource.data);
-        allow update: if isThisProjectManager() &&
+        allow update: if (isThisProjectManager() || isHeadOfPosition(resource.data.positionId)) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note', 'order', 'updatedAt']) &&
           optionalString(request.resource.data, 'note', 500);
-        allow delete: if isThisProjectManager();
+        allow delete: if isThisProjectManager() || isHeadOfPosition(resource.data.positionId);
       }
     }
 

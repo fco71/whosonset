@@ -41,6 +41,8 @@ export {
 // server-maintained crewMemberIds + public credits. See projectCrew.ts.
 export {
   inviteProjectPerson,
+  setDepartmentHead,
+  getProjectContactSheet,
   respondToProjectInvite,
   cancelProjectInvite,
   unlinkProjectPerson,
@@ -49,6 +51,7 @@ export {
   onProjectPositionWritten,
   onAuthUserCreatedMatchProjectPeople
 } from "./projectCrew";
+export { hireApplicant } from "./projectHire";
 export { onWorkspaceProjectAccessWritten } from "./projectWorkspaces";
 
 // Escape user-supplied values before interpolating them into HTML email bodies.

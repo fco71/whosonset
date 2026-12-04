@@ -802,6 +802,43 @@ describe('project crew and cast (people / positions / invites)', () => {
     await assertSucceeds(deleteDoc(doc(fsFor('editor1'), 'Projects', 'film', 'candidates', 'c1')));
   });
 
+  it('lets a department head manage roles in their department only', async () => {
+    await seedProject({ crewMemberIds: ['crew1', 'head1'], departmentHeads: { head1: ['camera'] } });
+    const head = fsFor('head1');
+    const cam = { kind: 'crew', department: 'Camera', title: '1st AC', order: 2 };
+    await assertSucceeds(setDoc(doc(head, 'Projects', 'film', 'positions', 'pos-cam'), cam));
+    await assertFails(setDoc(doc(head, 'Projects', 'film', 'positions', 'pos-sound'), { ...cam, department: 'Sound' }));
+    await assertFails(setDoc(doc(head, 'Projects', 'film', 'positions', 'pos-cast'), { kind: 'cast', title: 'Papolo', order: 3 }));
+    // Can't move a Camera role into another department.
+    await assertFails(updateDoc(doc(head, 'Projects', 'film', 'positions', 'pos-1'), { department: 'Sound' }));
+    await assertSucceeds(updateDoc(doc(head, 'Projects', 'film', 'positions', 'pos-1'), { title: 'Director of Photography' }));
+    // People: read the list, add people as themselves, edit only their own.
+    await assertSucceeds(getDoc(doc(head, 'Projects', 'film', 'people', 'p-placeholder')));
+    await assertSucceeds(setDoc(doc(head, 'Projects', 'film', 'people', 'p-new'), {
+      name: 'New Grip', linkState: 'unlinked', createdBy: 'head1'
+    }));
+    await assertFails(setDoc(doc(head, 'Projects', 'film', 'people', 'p-new2'), {
+      name: 'Spoofed', linkState: 'unlinked', createdBy: 'owner'
+    }));
+    await assertSucceeds(updateDoc(doc(head, 'Projects', 'film', 'people', 'p-new'), { name: 'New Key Grip' }));
+    await assertFails(updateDoc(doc(head, 'Projects', 'film', 'people', 'p-placeholder'), { name: 'Changed' }));
+    // Shortlist only on their department's roles.
+    await assertSucceeds(setDoc(doc(head, 'Projects', 'film', 'candidates', 'c-cam'), { positionId: 'pos-1', personId: 'p-new', order: 1 }));
+    await assertSucceeds(deleteDoc(doc(head, 'Projects', 'film', 'positions', 'pos-cam')));
+    // Plain crew still can't do any of this, and nobody can write departmentHeads.
+    await assertFails(setDoc(doc(fsFor('crew1'), 'Projects', 'film', 'positions', 'pos-x'), cam));
+    await assertFails(getDoc(doc(fsFor('crew1'), 'Projects', 'film', 'people', 'p-placeholder')));
+    await assertFails(updateDoc(doc(fsFor('owner'), 'Projects', 'film'), { departmentHeads: { crew1: ['sound'] } }));
+    await assertFails(updateDoc(doc(head, 'Projects', 'film'), { projectName: 'Mine now' }));
+  });
+
+  it('lets a cast head manage cast but not crew', async () => {
+    await seedProject({ crewMemberIds: ['crew1', 'head2'], departmentHeads: { head2: ['__cast'] } });
+    const head = fsFor('head2');
+    await assertSucceeds(setDoc(doc(head, 'Projects', 'film', 'positions', 'pos-cast'), { kind: 'cast', title: 'Papolo', department: 'Lead', order: 3 }));
+    await assertFails(updateDoc(doc(head, 'Projects', 'film', 'positions', 'pos-1'), { title: 'Gaffer' }));
+  });
+
   it('lets only the invitee and owner read an invite, and nobody write one', async () => {
     await seedProject();
     await assertSucceeds(getDoc(doc(fsFor('invitee'), 'projectInvites', 'film__p-placeholder')));

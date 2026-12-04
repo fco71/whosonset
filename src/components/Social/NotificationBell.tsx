@@ -182,9 +182,8 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ currentUserId, clas
           navigate('/social?tab=connections');
           break;
         case 'project_invite':
-          // Navigate to project management
           if (notification.relatedProjectId) {
-            navigate(`/projects/${notification.relatedProjectId}/manage`);
+            navigate(`/projects/${notification.relatedProjectId}`);
           } else {
             navigate('/projects');
           }

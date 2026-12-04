@@ -2351,7 +2351,8 @@
       "editorOnAccept": "Editor al unirse",
       "editorOnAcceptOn": "Editor al unirse ✓",
       "linkAccount": "Vincular cuenta",
-      "changeAccount": "Cambiar cuenta"
+      "changeAccount": "Cambiar cuenta",
+      "cancel": "Cancelar"
     },
     "empty": {
       "crew": "Aún no hay cargos de equipo.",
@@ -2400,6 +2401,10 @@
       "editor": {
         "title": "Ahora puedes editar un proyecto",
         "body": "{{owner}} te hizo editor de {{project}}: puedes gestionar su equipo y reparto y editar sus datos."
+      },
+      "departmentHead": {
+        "title": "Eres jefe de departamento",
+        "body": "{{owner}} te hizo jefe de departamento en {{project}}: puedes añadir roles e invitar gente en tu departamento."
       }
     },
     "board": {
@@ -2469,7 +2474,8 @@
     "role": {
       "editor": "Editor",
       "owner": "Dueño",
-      "editorOnAccept": "Editor al unirse"
+      "editorOnAccept": "Editor al unirse",
+      "departmentHead": "Jefe: {{departments}}"
     },
     "editorHint": "Los editores pueden gestionar el equipo y el reparto, enviar invitaciones y editar los datos del proyecto. Solo tú puedes eliminar el proyecto o cambiar los editores.",
     "editorOnAcceptHint": "Se convierte en editor automáticamente al aceptar tu invitación: podrá gestionar el equipo y el reparto y editar los datos del proyecto.",
@@ -2486,7 +2492,43 @@
       "confirmReplace": "{{current}} ocupa este papel ahora. ¿Reemplazar por {{name}}? {{current}} vuelve a las opciones.",
       "chosen": "{{name}} ahora ocupa {{title}}. Invítale cuando quieras."
     },
-    "linkAccountHint": "Indica qué cuenta del sitio es esta persona, aunque el nombre sea distinto (Juana Pérez → Juana Pérez Gómez)."
+    "linkAccountHint": "Indica qué cuenta del sitio es esta persona, aunque el nombre sea distinto (Juana Pérez → Juana Pérez Gómez).",
+    "contactSheet": {
+      "open": "Hoja de contactos",
+      "title": "Hoja de contactos",
+      "privacyNote": "Privada: solo para quienes gestionan este equipo. Compártela con cuidado.",
+      "close": "Cerrar",
+      "includeOpen": "Incluir roles vacantes",
+      "downloadCsv": "Descargar CSV",
+      "print": "Imprimir / Guardar PDF",
+      "empty": "Todavía no hay nadie asignado.",
+      "loadFailed": "No se pudo cargar la hoja de contactos.",
+      "popupBlocked": "Tu navegador bloqueó la ventana de impresión. Permite ventanas emergentes para este sitio e inténtalo de nuevo.",
+      "printTitle": "{{project}} — Hoja de contactos",
+      "printSubtitle": "Confidencial · {{date}}",
+      "fileName": "hoja-de-contactos",
+      "columns": {
+        "department": "Departamento",
+        "role": "Rol",
+        "name": "Nombre",
+        "email": "Correo",
+        "phone": "Teléfono",
+        "status": "Estado"
+      },
+      "status": {
+        "on_crew": "En el equipo",
+        "invited": "Esperando que acepte",
+        "not_invited": "Sin invitar",
+        "open": "Vacante"
+      }
+    },
+    "departmentHead": {
+      "button": "Jefe de departamento",
+      "hint": "Permítele añadir roles y personas y enviar invitaciones en los departamentos que elijas.",
+      "pickTitle": "¿Jefe de qué departamentos?",
+      "pickHint": "Podrá añadir y editar roles, añadir personas, usar la lista de opciones e invitar gente solo en estos departamentos.",
+      "noDepartments": "Primero añade roles a la lista del equipo."
+    }
   },
   "notFoundPage": {
     "title": "Página no encontrada",
@@ -2554,5 +2596,26 @@
     "privacy": "Política de privacidad",
     "terms": "Términos del servicio",
     "copyright": "© {{year}} My Film Jobs. Todos los derechos reservados."
+  },
+  "jobHire": {
+    "linkTitle": "Cubrir un rol de mi proyecto (opcional)",
+    "linkHint": "Vincula este trabajo a un rol vacante de uno de tus proyectos. Al contratar a alguien, recibe la invitación al equipo para ese rol y este trabajo se cierra.",
+    "project": "Proyecto",
+    "noProject": "Ningún proyecto",
+    "role": "Rol vacante",
+    "pickRole": "Elige un rol",
+    "noOpenRoles": "Este proyecto no tiene roles vacantes",
+    "pickProjectFirst": "Primero elige un proyecto",
+    "thisApplicant": "esta persona",
+    "confirm": "¿Contratar a {{name}} como {{role}} en {{project}}? Recibirá la invitación al equipo y este trabajo se cerrará.",
+    "done": "{{name}} fue contratado: la invitación al equipo para {{role}} ya va en camino.",
+    "doneLinked": "{{name}} fue contratado como {{role}}.",
+    "failed": "No se pudo completar la contratación.",
+    "button": "Contratar",
+    "buttonHint": "Asignar a {{role}}, enviar la invitación al equipo y cerrar este trabajo",
+    "hiring": "Contratando…",
+    "linked": "Contratando para {{role}} en {{project}}.",
+    "linkedClosed": "Cubierto: {{role}} en {{project}}.",
+    "openProject": "Abrir proyecto"
   }
 }
