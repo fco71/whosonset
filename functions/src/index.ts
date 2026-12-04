@@ -12,6 +12,7 @@ import { QueryDocumentSnapshot } from "firebase-admin/firestore";
 import Parser from "rss-parser";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { EmailService } from "./emailService";
+import { buildWorkspaceInviteEmailTemplate, WORKSPACE_INVITE_URL, workspaceInviteRoleLabels } from "./workspaceInviteEmail";
 
 // Admin cascade for a departing user's collaboration footprint (callable from the client
 // during account deletion). Defined in its own module; re-exported so Firebase deploys it.
@@ -285,6 +286,7 @@ async function emailCooldownActive(key: string, cooldownMs: number): Promise<boo
 }
 
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
+const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
 
 function escapeXml(input: string): string {
   return input
@@ -2153,7 +2155,8 @@ export const notifyNewMessage = onDocumentCreated({
 // notification needs is already on that doc.
 export const notifyWorkspaceInvitationCreated = onDocumentCreated({
   document: 'workspaceInvitations/{invitationId}',
-  region: 'us-central1'
+  region: 'us-central1',
+  secrets: [smtpUser, smtpPass, emailFrom]
 }, async (event) => {
   try {
     const data = event.data?.data();
@@ -2185,6 +2188,49 @@ export const notifyWorkspaceInvitationCreated = onDocumentCreated({
       senderName: inviterName,
       metadata: { invitationId: event.params.invitationId, workspaceId, role }
     });
+
+    // Email too: with only the bell notification, half of all group invitations were
+    // never answered. Same guards as chat email: the recipient's 'projects' email
+    // preference, plus one email per invitee per group every 12 hours (a "resend"
+    // recreates the invitation and would otherwise email again right away).
+    const recipientData = await getUserData(inviteeId);
+    const recipientEmail = typeof recipientData?.email === 'string' ? recipientData.email : '';
+    if (!recipientEmail) {
+      console.log(`[notifyWorkspaceInvitationCreated] No email for invitee: ${inviteeId}`);
+      return;
+    }
+    if (!emailCategoryEnabled(recipientData, 'projects')) {
+      console.log(`[notifyWorkspaceInvitationCreated] Invite email disabled for: ${inviteeId}`);
+      return;
+    }
+    const cooldownKey = `wsinv_${inviteeId}_${workspaceId}`;
+    if (await emailCooldownActive(cooldownKey, TWELVE_HOURS_MS)) {
+      console.log(`[notifyWorkspaceInvitationCreated] Within cooldown, skipping email: ${inviteeId}/${workspaceId}`);
+      return;
+    }
+    process.env.SMTP_USER = smtpUser.value();
+    process.env.SMTP_PASS = smtpPass.value();
+    process.env.EMAIL_FROM = emailFrom.value();
+    const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim().slice(0, 120);
+    const roleLabels = workspaceInviteRoleLabels(role);
+    const namedWorkspace = typeof data.workspaceName === 'string' ? oneLine(data.workspaceName) : '';
+    const sent = await EmailService.sendEmail({
+      to: recipientEmail,
+      template: buildWorkspaceInviteEmailTemplate(),
+      data: {
+        inviter: oneLine(inviterName),
+        workspaceEs: namedWorkspace || 'un grupo',
+        workspaceEn: namedWorkspace || 'a group',
+        roleEs: roleLabels.es,
+        roleEn: roleLabels.en,
+        inviteUrl: WORKSPACE_INVITE_URL
+      }
+    });
+    console.log(`[notifyWorkspaceInvitationCreated] Invite email ${sent ? 'sent' : 'FAILED'} for: ${inviteeId}`);
+    if (!sent) {
+      // Don't let a failed send (e.g. the SMTP daily cap) block the next attempt for 12 h.
+      await db.collection('emailThrottle').doc(cooldownKey).delete().catch(() => undefined);
+    }
   } catch (error) {
     console.error('[notifyWorkspaceInvitationCreated] Error:', error);
   }

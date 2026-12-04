@@ -17,6 +17,24 @@ export function isStaleChunkError(error: unknown): boolean {
     /error loading dynamically imported module/i.test(message);
 }
 
+// Same-origin URL of the file that failed to load, when the error carries one
+// (webpack sets error.request; the message also ends with the URL).
+export function staleChunkUrl(error: unknown): string | null {
+  if (typeof window === 'undefined') return null;
+  const e = error as { request?: unknown; message?: unknown } | null;
+  const message = typeof e?.message === 'string' ? e.message : '';
+  const candidate = typeof e?.request === 'string' && e.request
+    ? e.request
+    : (message.match(/(https?:\/\/[^\s)]+|\/static\/[^\s)]+)/) || [])[1];
+  if (!candidate) return null;
+  try {
+    const url = new URL(candidate, window.location.href);
+    return url.origin === window.location.origin ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 // Returns true if a reload was started (the caller should stop handling the error).
 export function reloadOnceForStaleChunk(error: unknown): boolean {
   if (typeof window === 'undefined' || !isStaleChunkError(error)) return false;
@@ -27,7 +45,23 @@ export function reloadOnceForStaleChunk(error: unknown): boolean {
   } catch {
     // Storage blocked: still reload once; the error boundary covers a repeat failure.
   }
-  window.location.reload();
+  const reload = () => window.location.reload();
+  const url = staleChunkUrl(error);
+  if (url && typeof fetch === 'function') {
+    // Files under /static/ are cached for a year (firebase.json). If this URL was ever
+    // answered with the HTML fallback (a deploy caught half-way), the browser would keep
+    // that bad copy and fail again after the reload. A cache-bypassing fetch replaces
+    // the cached entry first; the timer keeps a hung request from blocking the reload.
+    const timer = window.setTimeout(reload, 3000);
+    fetch(url, { cache: 'reload', credentials: 'same-origin' })
+      .catch(() => undefined)
+      .finally(() => {
+        window.clearTimeout(timer);
+        reload();
+      });
+  } else {
+    reload();
+  }
   return true;
 }
 

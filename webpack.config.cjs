@@ -14,8 +14,12 @@ module.exports = {
   entry: './src/index.tsx',
   output: {
     path: path.resolve(__dirname, 'dist'),
-    filename: isProduction ? '[name].[contenthash:8].js' : '[name].bundle.js',
-    chunkFilename: isProduction ? '[id].[contenthash:8].chunk.js' : '[id].chunk.js',
+    // Production: every content-hashed file goes under /static/, which firebase.json
+    // serves with a one-year immutable Cache-Control (a new build gets new names).
+    // index.html and the unhashed files copied from public/ stay at the root, no-cache.
+    filename: isProduction ? 'static/js/[name].[contenthash:8].js' : '[name].bundle.js',
+    chunkFilename: isProduction ? 'static/js/[id].[contenthash:8].chunk.js' : '[id].chunk.js',
+    assetModuleFilename: isProduction ? 'static/media/[hash][ext][query]' : '[hash][ext][query]',
     publicPath: '/',
     clean: true,
   },
@@ -85,8 +89,8 @@ module.exports = {
       systemvars: true,
     }),
     isProduction && new MiniCssExtractPlugin({
-      filename: '[name].[contenthash:8].css',
-      chunkFilename: '[id].[contenthash:8].css',
+      filename: 'static/css/[name].[contenthash:8].css',
+      chunkFilename: 'static/css/[id].[contenthash:8].css',
       // The only "conflicting order" cases here are between react-pdf's vendor
       // CSS (PDF text/annotation layers) and CollaborativeTasks SCSS — disjoint
       // DOM, no real cascade dependency. Silence the benign warnings.
@@ -94,7 +98,7 @@ module.exports = {
     }),
     isProduction && new BundleAnalyzerPlugin({
       analyzerMode: 'static',
-      reportFilename: '../bundle-analysis.html',
+      reportFilename: path.resolve(__dirname, 'bundle-analysis.html'),
       openAnalyzer: false,
     }),
   ].filter(Boolean),

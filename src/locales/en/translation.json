@@ -840,6 +840,14 @@
     "noPendingInvitation": "No pending invitation found for this user"
   },
   "collaboration": {
+    "pendingInvites": {
+      "title_one": "Group invitation waiting for you",
+      "title_other": "Group invitations waiting for you ({{count}})",
+      "body": "{{inviter}} invited you to {{workspace}} as {{role}}.",
+      "accept": "Accept",
+      "decline": "Decline",
+      "unnamedGroup": "a group"
+    },
     "title": "Collaboration Hub",
     "subtitle": "Work together on projects, tasks, and creative content",
     "workspaces": "Workspaces",
@@ -2552,5 +2560,19 @@
     "message": "Message",
     "messagePlaceholder": "How can we help?",
     "submit": "Write the email"
+  },
+  "footer": {
+    "about": "A crew directory and collaboration tools for film and TV people. Build your profile, show your work and find your next project.",
+    "contact": "Contact us",
+    "explore": "Explore",
+    "directory": "Crew directory",
+    "groups": "Groups and scripts",
+    "projects": "Productions",
+    "jobs": "Jobs",
+    "blog": "Blog",
+    "legal": "Legal",
+    "privacy": "Privacy policy",
+    "terms": "Terms of service",
+    "copyright": "© {{year}} My Film Jobs. All rights reserved."
   }
 }

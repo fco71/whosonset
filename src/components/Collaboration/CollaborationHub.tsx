@@ -39,6 +39,7 @@ import {
   WorkspaceJoinRequest
 } from '../../services/joinRequestService';
 import { useTranslation } from 'react-i18next';
+import PendingInvitationsCard from './PendingInvitationsCard';
 import ProjectAccessFields, { ProjectAccessValue, useManageableProjects } from './ProjectAccessFields';
 import i18n from '../../i18n';
 
@@ -1439,6 +1440,7 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
 
     return (
     <div className="workspaces-tab">
+      <PendingInvitationsCard />
       <div className="workspaces-header">
         <h2>{t('collaboration.workspacesTab.title')}</h2>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

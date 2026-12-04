@@ -5,6 +5,38 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#1d4ed8" />
   <link rel="icon" href="/my-icon.png" />
+  <!--
+    Files under /static/ are cached for a year (firebase.json). If one ever comes back as the
+    HTML fallback (a deploy caught half-way), the browser would keep that bad copy. This
+    re-fetches the failed file past the cache and reloads once (same 60 s guard key as
+    src/utilities/staleChunk.ts). It must run before the bundle's own script tags.
+  -->
+  <script>
+    (function () {
+      var KEY = 'mfj:staleChunkReloadAt';
+      function heal(url) {
+        if (!url || url.indexOf('/static/') < 0 || typeof fetch !== 'function') return;
+        try {
+          var last = Number(sessionStorage.getItem(KEY) || 0);
+          if (Date.now() - last < 60000) return;
+          sessionStorage.setItem(KEY, String(Date.now()));
+        } catch (e) { return; }
+        var reload = function () { location.reload(); };
+        var timer = setTimeout(reload, 3000);
+        fetch(url, { cache: 'reload', credentials: 'same-origin' })
+          .catch(function () {})
+          .then(function () { clearTimeout(timer); reload(); });
+      }
+      window.addEventListener('error', function (event) {
+        var el = event.target;
+        if (el && (el.tagName === 'SCRIPT' || el.tagName === 'LINK')) {
+          heal(el.src || el.href);
+        } else if (event.filename && /SyntaxError|Unexpected token/.test(String(event.message))) {
+          heal(event.filename);
+        }
+      }, true);
+    })();
+  </script>
 
   <!-- Satoshi (display/headings) is self-hosted and bundled via src/styles/fonts/satoshi.css -->
 

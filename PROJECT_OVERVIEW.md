@@ -122,9 +122,12 @@ classes (10 active groups, 27 unique class-directory members across those two do
 index was required. Hosting deploys through the production Actions pipeline on the feature
 commit push.
 
-## Week 1 fixes from IMPROVEMENT_REVIEW_2026-12-03.md — ON DEV SITE 2026-12-03 (uncommitted; not in production)
+## Week 1 fixes from IMPROVEMENT_REVIEW_2026-12-03.md — SHIPPED 2026-12-03 (commit f7e8d282)
 
-Deployed to https://my-film-jobs.web.app (dev hosting, same live backend) with `npm run build && npm run deploy:dev`: bundle `main.e37e303b.js`, pdf.js worker `9d7b5005635145ac8f9d.mjs` served as `text/javascript`; 404 page and 360 px header checked live. Functions were NOT deployed (the chat email link fix waits for push + the functions workflow).
+Production hosting deployed by the push (run 47256849205, `main.ca893476.js`; 404 page + 360 px header checked
+live; pdf.js worker `9d7b5005635145ac8f9d.mjs` served as `text/javascript`). Functions deployed with the
+`Deploy Firebase Functions` workflow (run 47257278992, success) for the chat email link. Pre-push `/code-review`
+(high): fixed read-receipt retry, CV exporter load error, desktop bell 99+ cap, long-selection tag prefill.
 
 Plan and findings: `IMPROVEMENT_REVIEW_2026-12-03.md` (repo root). Verified locally: `tsc` clean (app +
 functions), vitest 137/137, production webpack build OK, header/404/contact checked in the browser at
@@ -160,8 +163,6 @@ Done in code:
   "respond within 24 hours" / "Mon–Fri 9–6" claims.
 
 Pending (needs Francisco):
-- Deploy: hosting via push to `main`; **functions** (only `notifyNewMessage` link changed) via the manual
-  `Deploy Firebase Functions` workflow after the push.
 - **A1 cleanup ⚠️:** TTL policy on `screenplaySessions.createdAt` to delete the ~636K junk docs, then
   `screenplaySessions` rules → `allow read, write: if false` (dry-run first). Only after this client
   is live everywhere.
@@ -171,6 +172,47 @@ Pending (needs Francisco):
 - Dev-site checks that need a signed-in account: open a PDF (worker + no `screenplaySessions` writes in
   the Network tab), tag a selection (prefill + Cast default), chat between two QA accounts (one email,
   read state, reactions, delete), CV download on Edit Profile.
+
+## A3 group-invite funnel, steps 1–2 — ON DEV SITE 2026-12-03 (uncommitted; not in production)
+
+- **Step 1 (client):** `PendingInvitationsCard` at the top of the Groups tab lists `workspaceInvitations` where
+  `inviteeId == uid` and `status == 'pending'` (no index needed; existing read rule). Accept/Decline call
+  `respondToWorkspaceInvitation`, then best-effort mark the matching bell notification (`metadata.invitationId`)
+  so its Accept button doesn't fail with "already handled". Tests: `PendingInvitationsCard.test.tsx`.
+  On the dev site as `main.873dcbca.js`.
+- **Step 2 (functions):** `notifyWorkspaceInvitationCreated` now also emails the invitee (bilingual ES/EN,
+  `functions/src/workspaceInviteEmail.ts`, link to /collaboration), honoring the `projects` email preference
+  and a 12 h cooldown per invitee+group (`emailThrottle` key `wsinv_<uid>_<workspaceId>`). The trigger now
+  binds the SMTP secrets. NOT deployed: needs push, then the functions workflow, then a real invite test.
+- Step 3 (invite links / class join link) still to do: needs an additive rules change (⚠️ Francisco's OK).
+
+## screenplaySessions cleanup — TTL ENABLED 2026-12-03 (approved by Francisco)
+
+- Before: confirmed backups (weekly schedule, 98-day retention, latest READY 2026-11-29; PITR 7 days; delete
+  protection on) and that the collection is junk only: 636,568 top-level docs (collection group = same), all with a
+  Timestamp `createdAt`, fields only screenplayId/projectId/participants/activeUsers/timestamps, 0 docs created
+  after f7e8d282 went live, no code reads or writes it (only firestore.rules mentions it).
+- Action: Firestore TTL policy on `screenplaySessions.createdAt` (REST `fields.patch` with `ttlConfig: {}`;
+  equivalent to `gcloud firestore fields ttls update createdAt --collection-group=screenplaySessions --enable-ttl`).
+  Deletion started immediately (619,268 left ~15 min later); TTL typically finishes within ~24 h.
+- Check: `screenplaySessions` count → 0 and `ttlConfig.state` → ACTIVE. The policy is permanent for that
+  collection group (fine: nothing uses it).
+- Still pending (⚠️ rules, needs OK): `match /screenplaySessions/{id} { allow read, write: if false; }` (dry-run first).
+
+## Week 2 items — ON DEV SITE 2026-12-03 (uncommitted; not in production)
+
+- **G1 caching:** webpack now emits every content-hashed file under `dist/static/` (js, css, fonts, the pdf.js
+  worker); firebase.json (both targets) adds `static/**` and `copro/assets/**` →
+  `public, max-age=31536000, immutable`. **Rule order matters: Hosting lets the LAST matching rule win for the
+  same header, so these rules sit after the `**` no-cache rule** (placed before it, or as one `@(a|b/c)/**`
+  glob, they had no effect — verified on the dev site). HTML and unhashed root files stay `no-cache`.
+  Caveat handled: a missing `/static/` file falls through to the SPA rewrite and gets index.html with the
+  one-year header; `reloadOnceForStaleChunk` now re-fetches the failed file with `cache: 'reload'` before
+  reloading so a bad cached copy can't stick (`staleChunkUrl` + tests). CI integrity step needs no change
+  (it scans dist recursively).
+- **Footer (C6b part):** localized EN/ES; links the crew directory (`/directorio` or `/directory` by UI language),
+  Groups, Productions, Jobs, Blog; dropped the self-link "Website".
+- Dev site build: `static/js/main.798de72e.js` (includes A3 step 1 above).
 
 ## Crew, cast and project collaboration — LIVE IN PRODUCTION (2026-12-03, last release `6fd7a321`)
 

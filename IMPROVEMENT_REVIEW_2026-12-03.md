@@ -2,7 +2,7 @@
 
 Status: COMPLETE. Review ran 15:28 → ~16:01 AST, when a usage limit paused the session; it was resumed at 19:51 (after the planned 19:00 end) only to log one last finding and finalize. Review only: no code, rules, data or deploys were changed. Production was touched read-only (aggregate `count()` queries, rules/IAM/backup/log metadata, public pages).
 
-Progress (2026-12-03, evening): Week 1 code fixes done and uncommitted (A1 code part, A2 + phone bell, A4, A5, B1 steps 1–3, B7b, B10, G4, plus new F82). Not done: A1 TTL cleanup + rules (⚠️ your OK), F-6 (would break the non-interactive functions deploy until the two functions are deleted by hand). Details and dev-site checks: PROJECT_OVERVIEW.md → "Week 1 fixes".
+Progress (2026-12-03, late): Week 1 fixes SHIPPED to production (commit f7e8d282, hosting + functions). A3 steps 1–2 (pending-invitations card + invite email), G1 caching and the localized footer with directory links on the dev site, uncommitted. A1 cleanup: TTL policy enabled on screenplaySessions (approved; deleting). Earlier note: Week 1 code fixes done (A1 code part, A2 + phone bell, A4, A5, B1 steps 1–3, B7b, B10, G4, plus new F82). Not done: A1 TTL cleanup + rules (⚠️ your OK), F-6 (would break the non-interactive functions deploy until the two functions are deleted by hand). Details and dev-site checks: PROJECT_OVERVIEW.md → "Week 1 fixes".
 
 Author: Claude (review pass for Francisco). An early draft of this file was included in commit `dbfda04c` (15:30); later edits are uncommitted — commit, move to `docs/`, or delete as you prefer.
 

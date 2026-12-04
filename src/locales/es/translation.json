@@ -805,6 +805,14 @@
     "crewProjects": "Proyectos de Equipo"
   },
   "collaboration": {
+    "pendingInvites": {
+      "title_one": "Tienes una invitación a un grupo",
+      "title_other": "Tienes invitaciones a grupos ({{count}})",
+      "body": "{{inviter}} te invitó a {{workspace}} como {{role}}.",
+      "accept": "Aceptar",
+      "decline": "Rechazar",
+      "unnamedGroup": "un grupo"
+    },
     "title": "Centro de Colaboración",
     "subtitle": "Trabaja en conjunto en proyectos, tareas y contenido creativo",
     "workspaces": "Espacios de trabajo",
@@ -2519,5 +2527,19 @@
     "message": "Mensaje",
     "messagePlaceholder": "¿En qué te ayudamos?",
     "submit": "Escribir el correo"
+  },
+  "footer": {
+    "about": "Un directorio de equipo y herramientas de colaboración para gente de cine y televisión. Crea tu perfil, muestra tu trabajo y encuentra tu próximo proyecto.",
+    "contact": "Contáctanos",
+    "explore": "Explorar",
+    "directory": "Directorio de equipo",
+    "groups": "Grupos y guiones",
+    "projects": "Producciones",
+    "jobs": "Trabajos",
+    "blog": "Blog",
+    "legal": "Legal",
+    "privacy": "Política de privacidad",
+    "terms": "Términos del servicio",
+    "copyright": "© {{year}} My Film Jobs. Todos los derechos reservados."
   }
 }
