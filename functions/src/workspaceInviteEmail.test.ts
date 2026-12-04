@@ -1,15 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import * as handlebars from 'handlebars';
 import { buildWorkspaceInviteEmailTemplate, WORKSPACE_INVITE_URL, workspaceInviteRoleLabels } from './workspaceInviteEmail';
 
+// Minimal stand-in for Handlebars (CI's root install doesn't include functions/
+// dependencies): {{{x}}} inserts raw, {{x}} HTML-escapes like Handlebars does.
+const escapeHtml = (value: string) => value
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+const fill = (source: string, data: Record<string, string>) => source
+  .replace(/\{\{\{(\w+)\}\}\}/g, (_m, key) => data[key] ?? '')
+  .replace(/\{\{(\w+)\}\}/g, (_m, key) => escapeHtml(data[key] ?? ''));
 const render = (data: Record<string, string>) => {
   const template = buildWorkspaceInviteEmailTemplate();
   return {
-    subject: handlebars.compile(template.subject)(data),
-    html: handlebars.compile(template.html)(data),
-    text: handlebars.compile(template.text)(data),
+    subject: fill(template.subject, data),
+    html: fill(template.html, data),
+    text: fill(template.text, data),
   };
 };
+
+it('uses only plain {{x}} / {{{x}}} placeholders (what the stand-in renders)', () => {
+  const template = buildWorkspaceInviteEmailTemplate();
+  const all = template.subject + template.html + template.text;
+  expect(all.match(/\{\{[#/^>!]/)).toBeNull();
+});
 
 describe('workspace invite email', () => {
   const data = {
