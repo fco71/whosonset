@@ -28,7 +28,7 @@ const defaultQuickProfile: QuickProfileForm = {
   profileImageUrl: '/bust-avatar.svg',
   primaryRole: '',
   availability: 'available',
-  isPublished: false
+  isPublished: true
 };
 
 const getPrimaryRole = (jobTitles: unknown[]): string => {
@@ -127,7 +127,7 @@ const SettingsPage: React.FC = () => {
           profileImageUrl: profileData.profileImageUrl || profileData.photoURL || currentUser.photoURL || '/bust-avatar.svg',
           primaryRole: getPrimaryRole(jobTitles),
           availability: normalizeAvailability(profileData.availability),
-          isPublished: profileData.isPublished === true
+          isPublished: true
         });
       } catch (error) {
         console.error('Error loading quick profile:', error);
@@ -252,7 +252,7 @@ const SettingsPage: React.FC = () => {
           photoURL: persistedImageUrl,
           jobTitles: nextJobTitles,
           availability: quickProfile.availability,
-          isPublished: quickProfile.isPublished,
+          isPublished: true,
           email: currentUser.email || '',
           updatedAt: serverTimestamp()
         },
@@ -550,22 +550,6 @@ const SettingsPage: React.FC = () => {
                         />
                       </div>
                     </div>
-
-                    <label className="flex items-start gap-3 rounded-md border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
-                      <input
-                        type="checkbox"
-                        checked={quickProfile.isPublished}
-                        onChange={event => setQuickProfile(profile => ({
-                          ...profile,
-                          isPublished: event.target.checked
-                        }))}
-                        className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                      />
-                      <span>
-                        <span className="block font-medium text-gray-900">{t('settingsPage.publicProfile')}</span>
-                        <span className="block text-gray-500">{t('settingsPage.publicProfileHelp')}</span>
-                      </span>
-                    </label>
 
                     {(profileError || profileMessage) && (
                       <div

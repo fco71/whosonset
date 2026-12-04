@@ -146,7 +146,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           education: [],
           otherInfo: '',
           availability: 'available',
-          isPublished: false,
+          isPublished: true,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         };
@@ -222,7 +222,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         education: [],
         otherInfo: '',
         availability: 'available',
-        isPublished: false,
+        isPublished: true,
         emailVerificationRequired: true,
         emailVerificationRequiredAt: serverTimestamp(),
         createdAt: serverTimestamp(),

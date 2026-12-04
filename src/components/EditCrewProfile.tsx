@@ -127,7 +127,7 @@ const EditCrewProfile: React.FC = () => {
     },
     languages: [],
     otherInfo: '',
-    isPublished: false,
+    isPublished: true,
     availability: 'available',
     showPublicContact: false
   });
@@ -136,7 +136,7 @@ const EditCrewProfile: React.FC = () => {
   const [departments, setDepartments] = useState<JobDepartment[]>([]);
   const [countryOptions, setCountryOptions] = useState<{ name: string; cities: string[] }[]>([]);
   const [message, setMessage] = useState<string | null>(null);
-  const [isPublished, setIsPublished] = useState(false);
+  const [isPublished] = useState(true); // every crew profile is listed in the Crew directory
   const [photoConflict, setPhotoConflict] = useState<{hasConflict: boolean, conflictUsers: string[]}>({hasConflict: false, conflictUsers: []});
   const [registeredTeachers, setRegisteredTeachers] = useState<RegisteredTeacher[]>([]);
   const [profileLoaded, setProfileLoaded] = useState(false);
@@ -376,7 +376,7 @@ const EditCrewProfile: React.FC = () => {
             contactInfo: data.contactInfo || { email: '', phone: '', website: '', instagram: '' },
             languages: data.languages?.length ? data.languages : [],
             otherInfo: data.otherInfo || '',
-            isPublished: data.isPublished || false,
+            isPublished: true, // every crew profile is listed
             availability: data.availability || 'available',
             showPublicContact: data.showPublicContact === true
           };
@@ -397,12 +397,11 @@ const EditCrewProfile: React.FC = () => {
             console.warn('[EditCrewProfile] Could not load private contact:', e);
           }
 
-          const loadedPublished = data.isPublished || false;
+          const loadedPublished = true;
           const loadedSnapshot = getSaveSnapshot(formData, loadedPublished);
           lastSavedSnapshotRef.current = loadedSnapshot;
           latestSnapshotRef.current = loadedSnapshot;
           setForm(formData);
-          setIsPublished(loadedPublished);
           setSaveStatus('saved');
           console.log("DEBUG: Form state updated with profile data");
         } else {
@@ -2199,35 +2198,6 @@ const EditCrewProfile: React.FC = () => {
                   <h3 className="text-xl font-medium text-gray-900 mb-5 tracking-tight">{t('resume.builder.publishVisibility')}</h3>
 
                   <div className="space-y-8">
-                    {/* Publish Toggle */}
-                    <div className="mfj-vv-card">
-                      <div className="mb-3 flex items-start gap-3">
-                        <input
-                          type="checkbox"
-                          id="publish-toggle"
-                          checked={isPublished}
-                          onChange={(e) => setIsPublished(e.target.checked)}
-                          className="mt-0.5 h-5 w-5 shrink-0 rounded border-gray-300 bg-white text-gray-600 focus:ring-2 focus:ring-gray-500"
-                        />
-                        <label htmlFor="publish-toggle" className="font-medium text-gray-900">
-                          {t('resume.builder.publishResumePublicly')}
-                        </label>
-                      </div>
-                      {isPublished ? (
-                        <div className="text-sm text-green-600">
-                          {t('resume.builder.publishedHint')}
-                        </div>
-                      ) : (
-                        <div className="text-sm text-gray-600">
-                          {t('resume.builder.privateHint')}
-                        </div>
-                      )}
-                      {isPublished && (
-                        <p className="text-yellow-600 text-sm mt-2">
-                          {t('resume.builder.publishedWarning')}
-                        </p>
-                      )}
-                    </div>
 
                     {/* Availability Status */}
                     <div className="mfj-vv-card">
