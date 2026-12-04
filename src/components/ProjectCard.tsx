@@ -228,7 +228,15 @@ const ProjectCard: React.FC<ProjectCardProps> = (props) => {
       hoverable
     >
       {/* Cover Image with subtle project name overlay */}
-      <div style={{ width: '100%', height: 180, position: 'relative', borderRadius: 12, overflow: 'hidden', marginBottom: 12, background: '#f8fafc' }}>
+      <div
+        onClick={handleCardClick}
+        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); handleCardClick(); } }}
+        role="link"
+        tabIndex={0}
+        aria-label={`${t('projectStatus.viewDetails')}: ${projectName || 'Untitled Project'}`}
+        className="group cursor-pointer"
+        style={{ width: '100%', height: 180, position: 'relative', borderRadius: 12, overflow: 'hidden', marginBottom: 12, background: '#f8fafc' }}
+      >
         {/* Bookmark Button */}
         {onBookmark && (
           <button
