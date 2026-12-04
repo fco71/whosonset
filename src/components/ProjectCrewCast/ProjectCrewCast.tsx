@@ -931,12 +931,12 @@ const DepartmentFilter: React.FC<{
   if (options.length < 2) return null;
   const chip = (key: string, label: string, count?: number) => (
     <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
-      className={`px-3 py-1 text-sm rounded-full border transition-colors ${value === key ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'}`}>
-      {label}{count !== undefined && <span className={`ml-1.5 text-xs ${value === key ? 'text-gray-300' : 'text-gray-400'}`}>{count}</span>}
+      className={`px-2.5 py-0.5 text-xs rounded-full border transition-colors ${value === key ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'}`}>
+      {label}{count !== undefined && <span className={`ml-1 ${value === key ? 'text-gray-300' : 'text-gray-400'}`}>{count}</span>}
     </button>
   );
   return (
-    <div className="flex flex-wrap gap-2 mb-5" role="group" aria-label={t('projectCrew.view.filterLabel')}>
+    <div className="flex flex-wrap gap-1.5 mb-5" role="group" aria-label={t('projectCrew.view.filterLabel')}>
       {chip('', t('projectCrew.view.allDepartments'))}
       {options.map(o => chip(o.key, o.label, o.count))}
     </div>
@@ -949,6 +949,9 @@ export interface DirectoryEntry { key: string; uid?: string; name?: string; phot
 export const CrewDirectory: React.FC<{ entries: DirectoryEntry[] }> = ({ entries }) => {
   const { t } = useTranslation();
   const [filter, setFilter] = useState('');
+  const [scope, setScope] = useState<'all' | PositionKind>('all');
+  const hasCrew = entries.some(e => e.kind === 'crew');
+  const hasCast = entries.some(e => e.kind === 'cast');
   const groups = useMemo(() => {
     const map = new Map<string, { key: string; label: string; items: DirectoryEntry[]; order: number }>();
     [...entries].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'crew' ? -1 : 1) || a.order - b.order).forEach(e => {
@@ -959,12 +962,25 @@ export const CrewDirectory: React.FC<{ entries: DirectoryEntry[] }> = ({ entries
     });
     return Array.from(map.values());
   }, [entries, t]);
-  const shown = filter ? groups.filter(g => g.key === filter) : groups;
+  // Crew and cast / Crew / Cast, then department chips within that.
+  const inScope = groups.filter(g => scope === 'all' || (scope === 'cast' ? g.key === CAST_DEPARTMENT_KEY : g.key !== CAST_DEPARTMENT_KEY));
+  const activeFilter = inScope.some(g => g.key === filter) ? filter : '';
+  const shown = activeFilter ? inScope.filter(g => g.key === activeFilter) : inScope;
   if (entries.length === 0) return <p className="text-sm text-gray-500 py-4 text-center">{t('projectCrew.view.empty')}</p>;
   return (
     <div>
-      <DepartmentFilter options={groups.map(g => ({ key: g.key, label: g.label, count: g.items.length }))}
-        value={groups.some(g => g.key === filter) ? filter : ''} onChange={setFilter} />
+      {hasCrew && hasCast && (
+        <div className="inline-flex rounded-lg border border-gray-200 p-0.5 mb-3" role="group" aria-label={t('projectCrew.view.scopeLabel')}>
+          {(['all', 'crew', 'cast'] as const).map(k => (
+            <button key={k} type="button" aria-pressed={scope === k} onClick={() => { setScope(k); setFilter(''); }}
+              className={`px-3 py-1 text-sm rounded-md ${scope === k ? 'bg-gray-100 text-gray-900 font-medium' : 'text-gray-600 hover:text-gray-900'}`}>
+              {t(`projectCrew.view.scope.${k}`)}
+            </button>
+          ))}
+        </div>
+      )}
+      <DepartmentFilter options={inScope.map(g => ({ key: g.key, label: g.label, count: g.items.length }))}
+        value={activeFilter} onChange={setFilter} />
       <div className="space-y-6">
         {shown.map(g => (
           <div key={g.key}>

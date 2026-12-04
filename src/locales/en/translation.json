@@ -2584,7 +2584,13 @@
       "modeLabel": "Crew display",
       "view": "Crew",
       "manage": "Manage",
-      "previewNote": "This is how everyone sees the crew: confirmed people by name, unconfirmed roles as pending."
+      "previewNote": "This is how everyone sees the crew: confirmed people by name, unconfirmed roles as pending.",
+      "scopeLabel": "Show",
+      "scope": {
+        "all": "Crew and cast",
+        "crew": "Crew",
+        "cast": "Cast"
+      }
     },
     "confirmConfirmed": "Mark {{name}} as confirmed? Their name will show in the public crew list even if they never join My Film Jobs."
   },

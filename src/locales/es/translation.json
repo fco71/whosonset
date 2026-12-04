@@ -2551,7 +2551,13 @@
       "modeLabel": "Vista del equipo",
       "view": "Equipo",
       "manage": "Gestionar",
-      "previewNote": "Así ven todos el equipo: personas confirmadas por nombre y roles sin confirmar como pendientes."
+      "previewNote": "Así ven todos el equipo: personas confirmadas por nombre y roles sin confirmar como pendientes.",
+      "scopeLabel": "Mostrar",
+      "scope": {
+        "all": "Equipo y elenco",
+        "crew": "Equipo",
+        "cast": "Elenco"
+      }
     },
     "confirmConfirmed": "¿Marcar a {{name}} como confirmado? Su nombre aparecerá en la lista pública del equipo aunque nunca se una a My Film Jobs."
   },

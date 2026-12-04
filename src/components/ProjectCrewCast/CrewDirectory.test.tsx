@@ -38,6 +38,16 @@ describe('CrewDirectory', () => {
     expect(screen.getByText('Yasser')).toBeTruthy();
   });
 
+  it('switches between crew and cast', () => {
+    render(<MemoryRouter><CrewDirectory entries={entries} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'projectCrew.view.scope.cast' }));
+    expect(screen.getByText('Yasser')).toBeTruthy();
+    expect(screen.queryByText('Ana')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'projectCrew.view.scope.crew' }));
+    expect(screen.getByText('Ana')).toBeTruthy();
+    expect(screen.queryByText('Yasser')).toBeNull();
+  });
+
   it('shows producer-confirmed people by name, without a profile link', () => {
     render(<MemoryRouter><CrewDirectory entries={[
       { key: 'c', name: 'Juan Pérez', title: 'Papolo', department: 'Lead', kind: 'cast' as const, confirmed: true, order: 1 }
