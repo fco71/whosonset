@@ -258,6 +258,7 @@ Goal (Francisco): crew up a film through My Film Jobs, and make project collabor
 - `dbfda04c` Shortlist per position; combined department + individual workspace access; attach project in Settings.
 - `ff97a06b` No raw keys in notifications; old tabs reload once after a deploy.
 - `6fd7a321` Link account / Change account; "Waiting to accept" label.
+- 2026-12-04 Crew directory lists everyone (`63f5a541`; 8 hidden real users republished, backup in `scripts/backups/`, untracked). Two-step project invite: email button "Join the crew of <project>" → `/register?invite=<projectId>` banner; `PendingInvitePrompt` (App layout) shows pending invites on every page for verified users (Accept → project; Later = this session); ID token refreshed before accept; owner notification now "<name> signed up — invite waiting to accept".
 - Design history (iterations Francisco rejected: chip board, Short-film/Indie presets, "Someone on your list", separate Add person) is in git history; the current UI is described above.
 - Note: the dev site (my-film-jobs.web.app) was last deployed from a clean build of `6fd7a321`, so it no longer shows the other agent's uncommitted "Week 1 fixes" (see that section); redeploy dev from their branch if they need it there.
 

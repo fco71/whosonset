@@ -18,6 +18,10 @@ import { db, doc, setDoc, serverTimestamp } from './firebase';
 // Import components
 import Navigation from './components/Navigation';
 import Footer from './components/Footer';
+import { lazyWithReload } from './utilities/staleChunk';
+
+// Crew invites waiting for the signed-in user (loaded only when someone is signed in).
+const PendingInvitePrompt = lazyWithReload(() => import('./components/ProjectCrewCast/PendingInvitePrompt'));
 
 const GLOBAL_SITE_SCHEMA_ID = 'global-site-structured-data';
 
@@ -136,6 +140,11 @@ function AppContent() {
             </main>
 
             <Footer />
+            {currentUser && (
+              <Suspense fallback={null}>
+                <PendingInvitePrompt />
+              </Suspense>
+            )}
           </div>
         
         <Toaster 

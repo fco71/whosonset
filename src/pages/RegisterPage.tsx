@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../firebase';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { Eye, EyeOff, Mail, Lock, User, ArrowRight, Check, X } from 'lucide-react';
@@ -20,6 +22,22 @@ const RegisterPage: React.FC = () => {
   const { signup, loginWithGoogle } = useAuth();
   const { t } = useTranslation();
   const navigate = useNavigate();
+  // Arriving from a crew invite email (/register?invite=<projectId>): say which project.
+  const [searchParams] = useSearchParams();
+  const inviteProjectId = (searchParams.get('invite') || '').trim();
+  const [inviteProjectName, setInviteProjectName] = useState('');
+
+  useEffect(() => {
+    if (!inviteProjectId || inviteProjectId.includes('/')) return;
+    let cancelled = false;
+    getDoc(doc(db, 'Projects', inviteProjectId))
+      .then(snap => {
+        const name = snap.exists() ? String(snap.data()?.projectName || '') : '';
+        if (!cancelled) setInviteProjectName(name.trim());
+      })
+      .catch(() => { /* the generic invite text still shows */ });
+    return () => { cancelled = true; };
+  }, [inviteProjectId]);
 
   // Update password validation when password changes
   useEffect(() => {
@@ -124,6 +142,17 @@ const RegisterPage: React.FC = () => {
             {t('auth.register.subheading')}
           </p>
         </div>
+
+        {inviteProjectId && (
+          <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-left" role="status">
+            <p className="font-semibold text-blue-900">
+              {inviteProjectName
+                ? t('auth.register.inviteTitle', { project: inviteProjectName })
+                : t('auth.register.inviteTitleGeneric')}
+            </p>
+            <p className="mt-1 text-sm text-blue-800">{t('auth.register.inviteHint')}</p>
+          </div>
+        )}
 
         {/* Form Card */}
         <div className="bg-white/80 backdrop-blur-sm rounded-xl shadow-lg border border-gray-200 p-8">

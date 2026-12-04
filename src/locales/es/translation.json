@@ -207,6 +207,9 @@
       "signUp": "Regístrate"
     },
     "register": {
+      "inviteTitle": "Te invitaron a unirte al equipo de {{project}}",
+      "inviteTitleGeneric": "Te invitaron a unirte al equipo de una película",
+      "inviteHint": "Crea tu cuenta con el correo al que te llegó la invitación. Justo después de registrarte puedes aceptar y unirte al equipo.",
       "title": "Crea tu cuenta",
       "subtitle": "Únete a My Film Jobs para conectar con la industria cinematográfica",
       "personalInfo": "Información Personal",
@@ -2309,6 +2312,15 @@
     "invitedHere": "Te invitaron a unirte al equipo de {{project}}",
     "invitedToPrefix": "Te invitaron a unirte al equipo de",
     "invitedAs": "como {{name}}",
+    "invitePrompt": {
+      "title": "Te invitaron a unirte al equipo de {{project}}",
+      "body": "Acepta para unirte al equipo y tener acceso al proyecto. No se comparte nada hasta que aceptes.",
+      "roles": "Tu rol: {{roles}}",
+      "accept": "Aceptar y abrir el proyecto",
+      "decline": "Rechazar",
+      "later": "Más tarde",
+      "more": "Tienes {{count}} invitaciones más esperando."
+    },
     "confirmRemove": "¿Quitar a {{name}} del equipo? Seguirá en la lista, sin vínculo a una cuenta.",
     "confirmLeave": "¿Salir del equipo de este proyecto? Se avisará al dueño.",
     "confirmDeletePosition": "¿Eliminar el cargo \"{{title}}\"?",
@@ -2377,12 +2389,12 @@
         "body": "Ya no formas parte del equipo de {{project}}."
       },
       "joined": {
-        "title": "Alguien de tu equipo se unió",
-        "body": "{{name}} se acaba de unir a My Film Jobs. ¿Le envías la invitación para {{project}}?"
+        "title": "{{name}} creó su cuenta",
+        "body": "{{name}} creó su cuenta. ¿Le envías la invitación a {{project}}?"
       },
       "joinedInvited": {
-        "title": "Alguien de tu equipo se unió",
-        "body": "{{name}} se unió a My Film Jobs. Tu invitación para {{project}} le está esperando."
+        "title": "{{name}} creó su cuenta",
+        "body": "{{name}} creó su cuenta. Tu invitación a {{project}} está esperando que la acepte."
       },
       "editor": {
         "title": "Ahora puedes editar un proyecto",

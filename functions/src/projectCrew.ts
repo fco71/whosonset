@@ -228,7 +228,7 @@ async function sendInviteEmail(input: {
       hasMessage: !!input.message,
       email: input.to,
       projectUrl: `${SITE_URL}/projects/${encodeURIComponent(input.projectId)}`,
-      registerUrl: `${SITE_URL}/register`
+      registerUrl: `${SITE_URL}/register?invite=${encodeURIComponent(input.projectId)}`
     }
   });
 }
@@ -720,8 +720,8 @@ export const onAuthUserCreatedMatchProjectPeople = functionsV1
         await notify({
           userId: ownerId,
           type: "project_crew_person_joined",
-          title: "A crew member just joined",
-          body: `${personName} joined My Film Jobs. Your invite for ${projectName} is waiting for them.`,
+          title: `${personName} signed up`,
+          body: `${personName} created an account. Your invite to ${projectName} is waiting for them to accept.`,
           titleKey: "projectCrew.notifications.joinedInvited.title",
           bodyKey: "projectCrew.notifications.joinedInvited.body",
           i18nParams: { name: personName, project: projectName },
@@ -736,8 +736,8 @@ export const onAuthUserCreatedMatchProjectPeople = functionsV1
       await notify({
         userId: ownerId,
         type: "project_crew_person_joined",
-        title: "A crew member just joined",
-        body: `${personName} just joined My Film Jobs. Send them the invite for ${projectName}?`,
+        title: `${personName} signed up`,
+        body: `${personName} created an account. Send them the invite to ${projectName}?`,
         titleKey: "projectCrew.notifications.joined.title",
         bodyKey: "projectCrew.notifications.joined.body",
         i18nParams: { name: personName, project: projectName },

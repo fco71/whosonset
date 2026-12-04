@@ -11,7 +11,7 @@ import {
   Unsubscribe
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { app, db } from '../firebase';
+import { app, auth, db } from '../firebase';
 
 // Client side of the project crew/cast model (see functions/src/projectCrew.ts).
 // The owner writes people and positions directly (rules-validated); everything that
@@ -69,6 +69,7 @@ export interface ProjectInvite {
   ownerId: string;
   projectName: string;
   personName: string;
+  roles?: string[];
   status: 'pending' | 'accepted' | 'declined' | 'cancelled';
 }
 
@@ -258,6 +259,9 @@ export async function invitePerson(projectId: string, personId: string, options:
 }
 
 export async function respondToInvite(projectId: string, personId: string, accept: boolean): Promise<string> {
+  // Accepting needs a verified email in the ID token; right after verifying, the cached
+  // token still says unverified, so refresh it first.
+  if (accept && auth.currentUser) await auth.currentUser.getIdToken(true);
   return (await respondCallable({ projectId, personId, accept })).data.status;
 }
 

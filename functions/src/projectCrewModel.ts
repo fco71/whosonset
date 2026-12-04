@@ -119,11 +119,11 @@ export function computeCredits(positions: PositionLike[]): Credit[] {
 // Invite email. Placeholders are filled (and HTML-escaped) by Handlebars in EmailService.
 export function buildInviteEmailTemplate(hasAccount: boolean): { subject: string; html: string; text: string } {
   const action = hasAccount
-    ? { href: "{{projectUrl}}", label: "View the invite", line: "Sign in to My Film Jobs to accept or decline." }
+    ? { href: "{{projectUrl}}", label: "Open the invite", line: "Sign in to My Film Jobs and accept to join the crew." }
     : {
       href: "{{registerUrl}}",
-      label: "Join My Film Jobs",
-      line: "Create a free account with this email address ({{email}}) and the invite will be waiting for you."
+      label: "Join the crew of {{project}}",
+      line: "Create your free My Film Jobs account with this email address ({{email}}). Right after you sign up you can accept and join the crew."
     };
   return {
     // Subjects are plain text: raw values (names are whitespace-collapsed before sending).

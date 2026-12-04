@@ -210,6 +210,9 @@
       "signUp": "Sign up"
     },
     "register": {
+      "inviteTitle": "You're invited to join the crew of {{project}}",
+      "inviteTitleGeneric": "You're invited to join a film crew",
+      "inviteHint": "Create your account with the email address the invite was sent to. Right after you sign up you can accept and join the crew.",
       "title": "Create your account",
       "subtitle": "Join My Film Jobs to connect with the film industry",
       "personalInfo": "Personal Information",
@@ -2342,6 +2345,15 @@
     "invitedHere": "You're invited to join the crew of {{project}}",
     "invitedToPrefix": "You're invited to join the crew of",
     "invitedAs": "listed as {{name}}",
+    "invitePrompt": {
+      "title": "You're invited to join the crew of {{project}}",
+      "body": "Accept to join the crew and get access to the project. Nothing is shared until you accept.",
+      "roles": "Your role: {{roles}}",
+      "accept": "Accept and open project",
+      "decline": "Decline",
+      "later": "Later",
+      "more": "You have {{count}} more invites waiting."
+    },
     "confirmRemove": "Remove {{name}} from the crew? They keep their place on the list as someone not linked to an account.",
     "confirmLeave": "Leave this project's crew? The owner will be notified.",
     "confirmDeletePosition": "Delete the position \"{{title}}\"?",
@@ -2410,12 +2422,12 @@
         "body": "You're no longer on the crew of {{project}}."
       },
       "joined": {
-        "title": "A crew member just joined",
-        "body": "{{name}} just joined My Film Jobs. Send them the invite for {{project}}?"
+        "title": "{{name}} signed up",
+        "body": "{{name}} created an account. Send them the invite to {{project}}?"
       },
       "joinedInvited": {
-        "title": "A crew member just joined",
-        "body": "{{name}} joined My Film Jobs. Your invite for {{project}} is waiting for them."
+        "title": "{{name}} signed up",
+        "body": "{{name}} created an account. Your invite to {{project}} is waiting for them to accept."
       },
       "editor": {
         "title": "You can now edit a project",
