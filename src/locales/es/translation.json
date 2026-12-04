@@ -2490,8 +2490,7 @@
     "editorOnAcceptHint": "Se convierte en editor automáticamente al aceptar tu invitación: podrá gestionar el equipo y el reparto y editar los datos del proyecto.",
     "shortlist": {
       "open": "Opciones",
-      "count": "{{count}} opciones",
-      "hint": "Tu lista privada para {{title}}: compara opciones aquí y elige una cuando decidas. Nadie en esta lista recibe invitación ni aparece públicamente.",
+      "hint": "Personas que estás considerando para {{title}}. Añade las que quieras y luego elige una. \"Elegir y confirmar\" además la muestra por su nombre en el equipo público. Las opciones nunca son públicas.",
       "add": "Agregar opción",
       "note": "Nota",
       "notePlaceholder": "Buen casting, disponible en marzo",
@@ -2499,7 +2498,13 @@
       "remove": "Quitar a {{name}} de las opciones",
       "nameRequired": "Escribe un nombre para agregar una opción.",
       "confirmReplace": "{{current}} ocupa este papel ahora. ¿Reemplazar por {{name}}? {{current}} vuelve a las opciones.",
-      "chosen": "{{name}} ahora ocupa {{title}}. Invítale cuando quieras."
+      "chosen": "{{name}} ahora ocupa {{title}}. Invítale cuando quieras.",
+      "count_one": "{{count}} opción",
+      "count_other": "{{count}} opciones",
+      "chooseHint": "Asigna esta persona al rol (sigue siendo privado hasta que se confirme o acepte).",
+      "chooseConfirm": "Elegir y confirmar",
+      "chooseConfirmHint": "Asigna y marca como confirmado: aparece por su nombre en el equipo público de inmediato.",
+      "hintCast": "Actores que estás considerando para {{title}}. Añade los que quieras y luego elige uno. \"Elegir y confirmar\" además lo muestra por su nombre en el equipo público. Las opciones nunca son públicas."
     },
     "linkAccountHint": "Indica qué cuenta del sitio es esta persona, aunque el nombre sea distinto (Juana Pérez → Juana Pérez Gómez).",
     "contactSheet": {

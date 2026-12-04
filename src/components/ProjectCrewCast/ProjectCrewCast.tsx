@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { Clock, Contact, Mail, MoreHorizontal, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { db } from '../../firebase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -812,7 +812,7 @@ const ShortlistPanel: React.FC<{
   ownerName: string;
   ownerPhoto?: string;
   onAdd: (who: WhoChoice, note: string) => Promise<void>;
-  onChoose: (candidate: ProjectCandidate) => Promise<void>;
+  onChoose: (candidate: ProjectCandidate, confirm: boolean) => Promise<void>;
   onRemove: (candidate: ProjectCandidate) => Promise<void>;
   onNote: (candidate: ProjectCandidate, note: string) => Promise<void>;
 }> = ({ position, candidates, peopleById, people, positionsByPerson, ownerUid, ownerName, ownerPhoto, onAdd, onChoose, onRemove, onNote }) => {
@@ -839,7 +839,7 @@ const ShortlistPanel: React.FC<{
 
   return (
     <div className="mt-2 ml-12 p-3 rounded-lg border border-dashed border-gray-300 bg-gray-50 space-y-2">
-      <p className="text-xs text-gray-500">{t('projectCrew.shortlist.hint', { title: position.kind === 'cast' ? position.title : position.title })}</p>
+      <p className="text-xs text-gray-500">{t(position.kind === 'cast' ? 'projectCrew.shortlist.hintCast' : 'projectCrew.shortlist.hint', { title: position.title })}</p>
       {candidates.length > 0 && (
         <ul className="divide-y divide-gray-200">
           {candidates.map(candidate => {
@@ -852,8 +852,12 @@ const ShortlistPanel: React.FC<{
                 <input className="flex-1 min-w-[10rem] h-8 border rounded px-2 text-sm text-gray-900 bg-white" defaultValue={candidate.note || ''}
                   maxLength={500} placeholder={t('projectCrew.shortlist.notePlaceholder')} aria-label={t('projectCrew.shortlist.note')}
                   onBlur={e => { if (e.target.value !== (candidate.note || '')) onNote(candidate, e.target.value); }} />
-                <button type="button" onClick={() => onChoose(candidate)}
-                  className="px-2.5 py-1 text-xs rounded bg-blue-600 text-white hover:bg-blue-700">{t('projectCrew.shortlist.choose')}</button>
+                <button type="button" onClick={() => onChoose(candidate, false)} title={t('projectCrew.shortlist.chooseHint')}
+                  className="px-2.5 py-1 text-xs rounded border border-blue-300 text-blue-700 bg-white hover:bg-blue-50">{t('projectCrew.shortlist.choose')}</button>
+                {person.linkState !== 'linked' && (
+                  <button type="button" onClick={() => onChoose(candidate, true)} title={t('projectCrew.shortlist.chooseConfirmHint')}
+                    className="px-2.5 py-1 text-xs rounded bg-blue-600 text-white hover:bg-blue-700">{t('projectCrew.shortlist.chooseConfirm')}</button>
+                )}
                 <button type="button" onClick={() => onRemove(candidate)} aria-label={t('projectCrew.shortlist.remove', { name: person.name })}
                   className="p-1 text-gray-400 hover:text-red-600"><X className="w-4 h-4" /></button>
               </li>
@@ -1081,6 +1085,18 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
   const [lastAddedId, setLastAddedId] = useState('');
   const [lastAddedPersonId, setLastAddedPersonId] = useState('');
 
+  // Public credits change on the server (confirm, accept, assign): keep them live so the
+  // crew view never shows a stale "pending confirmation".
+  const [liveCredits, setLiveCredits] = useState<ProjectCredit[] | null>(null);
+  useEffect(() => {
+    setLiveCredits(null);
+    return onSnapshot(doc(db, 'Projects', project.id), snap => {
+      const credits = snap.data()?.credits;
+      if (Array.isArray(credits)) setLiveCredits(credits as ProjectCredit[]);
+    }, () => undefined);
+  }, [project.id]);
+  const credits = liveCredits ?? project.credits ?? [];
+
   useEffect(() => {
     if (!canSeeSheet) return;
     setLoading(true);
@@ -1097,9 +1113,9 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
   const linkedUids = useMemo(() => {
     const ids = canSeeSheet
       ? positions.map(p => p.assigneeUid).filter(Boolean) as string[]
-      : (project.credits || []).map(c => c.uid).filter(Boolean);
+      : credits.map(c => c.uid).filter(Boolean);
     return Array.from(new Set(ids)).sort();
-  }, [canSeeSheet, positions, project.credits]);
+  }, [canSeeSheet, positions, credits]);
 
   useEffect(() => {
     if (linkedUids.length === 0) return;
@@ -1215,7 +1231,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
   };
 
   // Choose an option: it becomes the position's person; whoever held it goes back to the shortlist.
-  const chooseShortlistOption = (position: ProjectPosition, candidate: ProjectCandidate) => run(async () => {
+  const chooseShortlistOption = (position: ProjectPosition, candidate: ProjectCandidate, confirm = false) => run(async () => {
     const chosen = peopleById[candidate.personId];
     const previous = position.assigneeId && position.assigneeId !== candidate.personId ? position.assigneeId : '';
     if (previous && !window.confirm(t('projectCrew.shortlist.confirmReplace', {
@@ -1224,7 +1240,11 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
     await updatePosition(project.id, position.id, { assigneeId: candidate.personId });
     await removeCandidate(project.id, candidate.id);
     if (previous) await addCandidate(project.id, uid, position.id, previous, '');
-    setNotice(t('projectCrew.shortlist.chosen', { name: chosen?.name || '', title: position.title }));
+    // "Pick and confirm": booked, so they show by name in the public crew right away.
+    if (confirm && chosen && chosen.linkState !== 'linked' && !chosen.confirmed) {
+      await setPersonConfirmed(project.id, chosen.id, true);
+    }
+    setOpenShortlist('');
   }, 'projectCrew.errors.saveFailed');
 
   const removeShortlistOption = (candidate: ProjectCandidate) => run(async () => {
@@ -1249,7 +1269,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
 
   // --- The crew as anyone sees it (public credits) ---
   // Accepted people by name; assigned-but-unconfirmed roles only as "pending confirmation".
-  const directoryEntries: DirectoryEntry[] = (project.credits || [])
+  const directoryEntries: DirectoryEntry[] = credits
     .filter(c => c.pending || (c.confirmed && c.name) || profiles[c.uid]?.name)
     .map((c, i) => {
       const confirmedOffSite = !!c.confirmed && !c.uid && !!c.name;
@@ -1523,7 +1543,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
           <ShortlistPanel position={position} candidates={candidatesByPosition[position.id] || []} peopleById={peopleById}
             people={people} positionsByPerson={positionsByPerson} ownerUid={uid} ownerName={ownerName} ownerPhoto={ownerPhoto}
             onAdd={(who, note) => addShortlistOption(position, who, note)}
-            onChoose={candidate => chooseShortlistOption(position, candidate)}
+            onChoose={(candidate, confirm) => chooseShortlistOption(position, candidate, confirm)}
             onRemove={removeShortlistOption}
             onNote={(candidate, note) => run(() => updateCandidateNote(project.id, candidate.id, note), 'projectCrew.errors.saveFailed')} />
         )}

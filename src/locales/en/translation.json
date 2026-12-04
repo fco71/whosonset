@@ -2523,16 +2523,21 @@
     "editorOnAcceptHint": "They become an editor automatically when they accept your invite: they can manage crew and cast and edit the project's details.",
     "shortlist": {
       "open": "Options",
-      "count": "{{count}} options",
-      "hint": "Your private shortlist for {{title}}: weigh options here and choose one when you decide. Nobody on this list is invited or shown publicly.",
+      "hint": "People you are considering for {{title}}. Add as many as you like, then Pick one. \"Pick and confirm\" also shows them by name in the public crew. Options themselves are never public.",
       "add": "Add option",
       "note": "Note",
       "notePlaceholder": "Strong audition, available in March",
-      "choose": "Choose",
+      "choose": "Pick",
       "remove": "Remove {{name}} from the options",
       "nameRequired": "Type a name to add an option.",
       "confirmReplace": "{{current}} currently holds this role. Replace with {{name}}? {{current}} goes back to the options.",
-      "chosen": "{{name}} now holds {{title}}. Invite them when you're ready."
+      "chosen": "{{name}} now holds {{title}}. Invite them when you're ready.",
+      "count_one": "{{count}} option",
+      "count_other": "{{count}} options",
+      "chooseHint": "Assign this person to the role (still private until confirmed or accepted).",
+      "chooseConfirm": "Pick and confirm",
+      "chooseConfirmHint": "Assign and mark confirmed: they show by name in the public crew right away.",
+      "hintCast": "Actors you are considering for {{title}}. Add as many as you like, then Pick one. \"Pick and confirm\" also shows them by name in the public crew. Options themselves are never public."
     },
     "linkAccountHint": "Say which site account this person is, even if the name differs (Jane Doe → Jane Doe Smith).",
     "contactSheet": {
