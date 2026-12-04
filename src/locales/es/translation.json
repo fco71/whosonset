@@ -2352,7 +2352,12 @@
       "editorOnAcceptOn": "Editor al unirse ✓",
       "linkAccount": "Vincular cuenta",
       "changeAccount": "Cambiar cuenta",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "more": "Más acciones para {{name}}",
+      "editorToggle": "Editor",
+      "editContactShort": "Editar datos de contacto",
+      "editRole": "Editar rol",
+      "deleteRole": "Eliminar rol"
     },
     "empty": {
       "crew": "Aún no hay cargos de equipo.",
@@ -2528,6 +2533,15 @@
       "pickTitle": "¿Jefe de qué departamentos?",
       "pickHint": "Podrá añadir y editar roles, añadir personas, usar la lista de opciones e invitar gente solo en estos departamentos.",
       "noDepartments": "Primero añade roles a la lista del equipo."
+    },
+    "view": {
+      "filterLabel": "Filtrar por departamento",
+      "allDepartments": "Todos",
+      "empty": "Todavía no hay nadie en el equipo.",
+      "modeLabel": "Vista del equipo",
+      "view": "Equipo",
+      "manage": "Gestionar",
+      "previewNote": "Así ven todos el equipo: personas confirmadas por nombre y roles sin confirmar como pendientes."
     }
   },
   "notFoundPage": {

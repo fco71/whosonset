@@ -2385,7 +2385,12 @@
       "editorOnAcceptOn": "Editor when they join ✓",
       "linkAccount": "Link account",
       "changeAccount": "Change account",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "more": "More actions for {{name}}",
+      "editorToggle": "Editor",
+      "editContactShort": "Edit contact details",
+      "editRole": "Edit role",
+      "deleteRole": "Delete role"
     },
     "empty": {
       "crew": "No crew positions yet.",
@@ -2561,6 +2566,15 @@
       "pickTitle": "Head of which departments?",
       "pickHint": "They can add and edit roles, add people, use the options list and invite people in these departments only.",
       "noDepartments": "Add roles to the crew list first."
+    },
+    "view": {
+      "filterLabel": "Filter by department",
+      "allDepartments": "All",
+      "empty": "No one on the crew yet.",
+      "modeLabel": "Crew display",
+      "view": "Crew",
+      "manage": "Manage",
+      "previewNote": "This is how everyone sees the crew: confirmed people by name, unconfirmed roles as pending."
     }
   },
   "notFoundPage": {

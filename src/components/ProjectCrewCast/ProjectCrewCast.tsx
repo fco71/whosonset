@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
-import { Clock, Contact, Mail, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Clock, Contact, Mail, MoreHorizontal, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { db } from '../../firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import {
@@ -866,6 +866,117 @@ const ShortlistPanel: React.FC<{
 
 // --- Main --------------------------------------------------------------------------------
 
+
+// "⋯" menu for a crew row: secondary actions live here so each row shows only its status
+// and one main button.
+export interface RowMenuItem { label: string; onSelect: () => void; danger?: boolean; checked?: boolean }
+export const RowMenu: React.FC<{ items: RowMenuItem[]; label: string }> = ({ items, label }) => {
+  const [open, setOpen] = useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+  if (items.length === 0) return null;
+  return (
+    <div className="relative" ref={ref}>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label}
+        onClick={() => setOpen(o => !o)}
+        className="p-1.5 rounded border border-transparent text-gray-500 hover:bg-gray-100 hover:text-gray-800">
+        <MoreHorizontal className="w-5 h-5" aria-hidden="true" />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 z-20 mt-1 min-w-[13rem] rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
+          {items.map((item, i) => (
+            <button key={`${item.label}-${i}`} type="button" role="menuitem"
+              onClick={() => { setOpen(false); item.onSelect(); }}
+              className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${item.danger ? 'text-red-700 hover:bg-red-50' : 'text-gray-800 hover:bg-gray-50'}`}>
+              <span>{item.label}</span>
+              {item.checked && <span aria-hidden="true" className="text-violet-700">✓</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Department chips: All, each department, Cast. Used by the crew view and Manage.
+const DepartmentFilter: React.FC<{
+  options: Array<{ key: string; label: string; count: number }>;
+  value: string;
+  onChange: (key: string) => void;
+}> = ({ options, value, onChange }) => {
+  const { t } = useTranslation();
+  if (options.length < 2) return null;
+  const chip = (key: string, label: string, count?: number) => (
+    <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
+      className={`px-3 py-1 text-sm rounded-full border transition-colors ${value === key ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'}`}>
+      {label}{count !== undefined && <span className={`ml-1.5 text-xs ${value === key ? 'text-gray-300' : 'text-gray-400'}`}>{count}</span>}
+    </button>
+  );
+  return (
+    <div className="flex flex-wrap gap-2 mb-5" role="group" aria-label={t('projectCrew.view.filterLabel')}>
+      {chip('', t('projectCrew.view.allDepartments'))}
+      {options.map(o => chip(o.key, o.label, o.count))}
+    </div>
+  );
+};
+
+// The crew as anyone sees it: confirmed people by name, unconfirmed roles as pending,
+// grouped by department, with a filter to focus on one department.
+export interface DirectoryEntry { key: string; uid?: string; name?: string; photo?: string; title: string; department: string; kind: PositionKind; pending?: boolean; order: number }
+export const CrewDirectory: React.FC<{ entries: DirectoryEntry[] }> = ({ entries }) => {
+  const { t } = useTranslation();
+  const [filter, setFilter] = useState('');
+  const groups = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; items: DirectoryEntry[]; order: number }>();
+    [...entries].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'crew' ? -1 : 1) || a.order - b.order).forEach(e => {
+      const key = e.kind === 'cast' ? CAST_DEPARTMENT_KEY : (e.department || '').trim().toLowerCase() || '__other';
+      const label = e.kind === 'cast' ? t('projectCrew.kind.cast') : (e.department || t('projectCrew.otherDepartment'));
+      if (!map.has(key)) map.set(key, { key, label, items: [], order: map.size });
+      map.get(key)!.items.push(e);
+    });
+    return Array.from(map.values());
+  }, [entries, t]);
+  const shown = filter ? groups.filter(g => g.key === filter) : groups;
+  if (entries.length === 0) return <p className="text-sm text-gray-500 py-4 text-center">{t('projectCrew.view.empty')}</p>;
+  return (
+    <div>
+      <DepartmentFilter options={groups.map(g => ({ key: g.key, label: g.label, count: g.items.length }))}
+        value={groups.some(g => g.key === filter) ? filter : ''} onChange={setFilter} />
+      <div className="space-y-6">
+        {shown.map(g => (
+          <div key={g.key}>
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">{g.label}</h4>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+              {g.items.map(e => (
+                <li key={e.key} className="flex items-center gap-3 rounded-lg border border-gray-100 bg-gray-50/60 px-3 py-2.5">
+                  {e.pending ? <CrewAvatar name="" state="unlinked" /> : <CrewAvatar name={e.name} state="linked" photo={e.photo} />}
+                  <div className="min-w-0">
+                    {e.pending ? (
+                      <p className="text-sm text-gray-500 italic">{t('projectCrew.pendingConfirmation')}</p>
+                    ) : e.uid ? (
+                      <Link to={`/resume/${e.uid}`} className="block truncate text-sm font-medium text-gray-900 hover:underline">{e.name}</Link>
+                    ) : (
+                      <p className="truncate text-sm font-medium text-gray-900">{e.name}</p>
+                    )}
+                    <p className="truncate text-xs text-gray-500">{e.kind === 'cast' ? t('projectCrew.asCharacter', { character: e.title }) : e.title}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 // Owner/editors choose which departments an accepted crew member heads.
 const DepartmentHeadPicker: React.FC<{
   options: Array<{ key: string; label: string }>;
@@ -927,6 +1038,15 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
     [canManage, myHeadDepartments]
   );
   const [contactSheetOpen, setContactSheetOpen] = useState(false);
+  // Managers switch between the crew as others see it and the management sheet.
+  const [viewMode, setViewModeState] = useState<'view' | 'manage'>(() => {
+    try { return localStorage.getItem('mfj.crewViewMode') === 'manage' ? 'manage' : 'view'; } catch { return 'view'; }
+  });
+  const setViewMode = (m: 'view' | 'manage') => {
+    setViewModeState(m);
+    try { localStorage.setItem('mfj.crewViewMode', m); } catch { /* storage off */ }
+  };
+  const [manageFilter, setManageFilter] = useState('');
   const [headPickerFor, setHeadPickerFor] = useState('');
 
   const [people, setPeople] = useState<ProjectPerson[]>([]);
@@ -1113,32 +1233,43 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
     }, 'projectCrew.errors.saveFailed');
   };
 
-  // --- Public credits view ---
-  if (!canSeeSheet) {
-    // Accepted people by name; assigned-but-unconfirmed positions show only as pending.
-    const credits = (project.credits || []).filter(c => c.pending || profiles[c.uid]?.name);
-    if (credits.length === 0) {
+  // --- The crew as anyone sees it (public credits) ---
+  // Accepted people by name; assigned-but-unconfirmed roles only as "pending confirmation".
+  const directoryEntries: DirectoryEntry[] = (project.credits || [])
+    .filter(c => c.pending || profiles[c.uid]?.name)
+    .map((c, i) => ({
+      key: `${c.uid || 'pending'}-${c.title}-${i}`,
+      uid: c.pending ? undefined : c.uid,
+      name: c.pending ? undefined : profiles[c.uid]?.name,
+      photo: c.pending ? undefined : profiles[c.uid]?.avatar,
+      title: c.title, department: c.department, kind: c.kind, pending: !!c.pending, order: c.order
+    }));
+  const myPosition = uid ? positions.find(p => p.assigneeUid === uid && p.assigneeId) : undefined;
+
+  if (!canSeeSheet || (!canManageAny)) {
+    if (!canSeeSheet && directoryEntries.length === 0) {
       return uid ? <ProjectInviteBanner projectId={project.id} onAccepted={onAccessChanged} standalone /> : null;
     }
     return (
       <section className="bg-white rounded-lg border border-gray-200 p-6" aria-labelledby="crew-cast-heading">
-        {uid && <ProjectInviteBanner projectId={project.id} onAccepted={onAccessChanged} />}
-        <h3 id="crew-cast-heading" className="text-lg font-semibold text-gray-900 mb-4">{t('projectCrew.title')}</h3>
-        <ul className="divide-y divide-gray-100">
-          {credits.map((c, i) => (
-            <li key={`${c.uid || 'pending'}-${c.title}-${i}`} className="flex items-center gap-3 py-2">
-              {c.pending ? <CrewAvatar name="" state="unlinked" /> : <CrewAvatar name={profiles[c.uid]?.name} state="linked" photo={profiles[c.uid]?.avatar} />}
-              <div>
-                {c.pending ? (
-                  <p className="text-sm text-gray-500 italic">{t('projectCrew.pendingConfirmation')}</p>
-                ) : (
-                  <Link to={`/resume/${c.uid}`} className="text-sm font-medium text-gray-900 hover:underline">{profiles[c.uid]?.name}</Link>
-                )}
-                <p className="text-xs text-gray-500">{c.kind === 'cast' ? t('projectCrew.asCharacter', { character: c.title }) : c.title}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        {uid && !isOwner && <ProjectInviteBanner projectId={project.id} onAccepted={onAccessChanged} />}
+        <div className="flex items-center gap-2 mb-4">
+          <Users className="w-5 h-5 text-gray-600" aria-hidden="true" />
+          <h3 id="crew-cast-heading" className="text-lg font-semibold text-gray-900">{t('projectCrew.title')}</h3>
+        </div>
+        {error && <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700">{error}</div>}
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">{[1, 2, 3].map(i => <div key={i} className="h-12 bg-gray-100 rounded animate-pulse" />)}</div>
+        ) : <CrewDirectory entries={directoryEntries} />}
+        {canSeeSheet && myPosition && (
+          <div className="mt-6 pt-4 border-t border-gray-100 text-right">
+            <button type="button" onClick={() => {
+              if (window.confirm(t('projectCrew.confirmLeave'))) {
+                run(() => unlinkPerson(project.id, myPosition.assigneeId as string), 'projectCrew.errors.saveFailed', onAccessChanged);
+              }
+            }} className="text-sm text-gray-500 hover:text-gray-800 underline">{t('projectCrew.actions.leave')}</button>
+          </div>
+        )}
       </section>
     );
   }
@@ -1164,71 +1295,78 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
   const headLabel = (headUid: string) => (departmentHeads[headUid] || [])
     .map(k => departmentOptions.find(o => o.key === k)?.label || k).join(', ');
 
-  const renderPersonActions = (person: ProjectPerson, at: string, allowed = canManage) => {
-    if (!allowed) return null;
+  // A person's actions: one main button (Invite / Resend) plus the rest in the ⋯ menu.
+  const personActions = (person: ProjectPerson, at: string): { primary: React.ReactNode; items: RowMenuItem[] } => {
     const state = person.linkState;
     const isProjectOwner = person.linkedUid === project.owner_uid;
     const isEditor = !!person.linkedUid && editorIds.includes(person.linkedUid);
+    const mayEditPerson = canManage || person.createdBy === uid;
+    const items: RowMenuItem[] = [];
+    let primary: React.ReactNode = null;
+    if (state === 'unlinked' || state === 'declined') {
+      primary = (
+        <button type="button" onClick={() => setMode({ type: 'invite', id: person.id, at })}
+          className="px-2.5 py-1 text-xs rounded border border-blue-300 text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1">
+          <Mail className="w-3 h-3" aria-hidden="true" />{t(person.matchedUid ? 'projectCrew.actions.sendInvite' : 'projectCrew.actions.invite')}
+        </button>
+      );
+    } else if (state === 'invited') {
+      primary = (
+        <button type="button" onClick={() => setMode({ type: 'invite', id: person.id, at })}
+          className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">{t('projectCrew.actions.resend')}</button>
+      );
+      items.push({ label: t('projectCrew.actions.withdraw'), onSelect: () => run(() => cancelInvite(project.id, person.id), 'projectCrew.errors.saveFailed') });
+    }
+    if (state !== 'linked' && mayEditPerson) {
+      items.push({
+        label: t(person.invitedUid || person.candidateUid ? 'projectCrew.actions.changeAccount' : 'projectCrew.actions.linkAccount'),
+        onSelect: () => setMode({ type: 'invite', id: person.id, at, link: true })
+      });
+    }
+    if (state !== 'linked' && isOwner) {
+      items.push({
+        label: t('projectCrew.actions.editorOnAccept'), checked: !!person.editorOnAccept,
+        onSelect: () => run(() => setEditorOnAccept(project.id, person.id, !person.editorOnAccept), 'projectCrew.errors.saveFailed')
+      });
+    }
+    if (state === 'linked' && isOwner && !isProjectOwner) {
+      items.push({
+        label: t('projectCrew.actions.editorToggle'), checked: isEditor,
+        onSelect: () => run(() => setProjectEditor(project.id, person.linkedUid as string, !isEditor), 'projectCrew.errors.saveFailed', onAccessChanged)
+      });
+    }
+    if (state === 'linked' && canManage && !isProjectOwner && person.linkedUid && !isEditor) {
+      items.push({
+        label: t('projectCrew.departmentHead.button'), checked: (departmentHeads[person.linkedUid] || []).length > 0,
+        onSelect: () => setHeadPickerFor(person.id)
+      });
+    }
+    if (mayEditPerson) {
+      items.push({ label: t('projectCrew.actions.editContactShort'), onSelect: () => setMode({ type: 'editPerson', id: person.id, at }) });
+    }
+    if (state === 'linked' && canManage && (isOwner || !isProjectOwner)) {
+      items.push({
+        label: t('projectCrew.actions.removeFromCrew'), danger: true,
+        onSelect: () => {
+          if (window.confirm(t('projectCrew.confirmRemove', { name: person.name }))) {
+            // Only removing yourself changes your own access, so only then reload.
+            run(() => unlinkPerson(project.id, person.id), 'projectCrew.errors.saveFailed',
+              person.linkedUid === uid ? onAccessChanged : undefined);
+          }
+        }
+      });
+    }
+    return { primary, items };
+  };
+
+  // Unassigned people list (owner/editors only).
+  const renderPersonActions = (person: ProjectPerson, at: string) => {
+    if (!canManage) return null;
+    const { primary, items } = personActions(person, at);
     return (
-      <div className="flex flex-wrap items-center gap-2 justify-end">
-        {state !== 'linked' && (canManage || person.createdBy === uid) && (
-          <button type="button" onClick={() => setMode({ type: 'invite', id: person.id, at, link: true })}
-            title={t('projectCrew.linkAccountHint')}
-            className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">
-            {t(person.invitedUid || person.candidateUid ? 'projectCrew.actions.changeAccount' : 'projectCrew.actions.linkAccount')}
-          </button>
-        )}
-        {(state === 'unlinked' || state === 'declined') && (
-          <button type="button" onClick={() => setMode({ type: 'invite', id: person.id, at })}
-            className="px-2.5 py-1 text-xs rounded border border-blue-300 text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1">
-            <Mail className="w-3 h-3" aria-hidden="true" />{t(person.matchedUid ? 'projectCrew.actions.sendInvite' : 'projectCrew.actions.invite')}
-          </button>
-        )}
-        {state === 'invited' && (
-          <>
-            <button type="button" onClick={() => setMode({ type: 'invite', id: person.id, at })}
-              className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">{t('projectCrew.actions.resend')}</button>
-            <button type="button" onClick={() => run(() => cancelInvite(project.id, person.id), 'projectCrew.errors.saveFailed')}
-              className="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-700 hover:bg-gray-50">{t('projectCrew.actions.withdraw')}</button>
-          </>
-        )}
-        {state !== 'linked' && isOwner && (
-          <button type="button" aria-pressed={!!person.editorOnAccept}
-            onClick={() => run(() => setEditorOnAccept(project.id, person.id, !person.editorOnAccept), 'projectCrew.errors.saveFailed')}
-            className={`px-2.5 py-1 text-xs rounded border ${person.editorOnAccept ? 'border-violet-300 bg-violet-50 text-violet-800' : 'border-gray-300 text-gray-700 hover:bg-gray-50'}`}
-            title={t('projectCrew.editorOnAcceptHint')}>
-            {t(person.editorOnAccept ? 'projectCrew.actions.editorOnAcceptOn' : 'projectCrew.actions.editorOnAccept')}
-          </button>
-        )}
-        {state === 'linked' && isOwner && !isProjectOwner && (
-          <button type="button" aria-pressed={isEditor}
-            onClick={() => run(() => setProjectEditor(project.id, person.linkedUid as string, !isEditor), 'projectCrew.errors.saveFailed', onAccessChanged)}
-            className={`px-2.5 py-1 text-xs rounded border ${isEditor ? 'border-violet-300 bg-violet-50 text-violet-800' : 'border-gray-300 text-gray-700 hover:bg-gray-50'}`}
-            title={t('projectCrew.editorHint')}>
-            {t(isEditor ? 'projectCrew.actions.removeEditor' : 'projectCrew.actions.makeEditor')}
-          </button>
-        )}
-        {state === 'linked' && canManage && !isProjectOwner && person.linkedUid && !editorIds.includes(person.linkedUid) && (
-          <button type="button" aria-expanded={headPickerFor === person.id}
-            onClick={() => setHeadPickerFor(headPickerFor === person.id ? '' : person.id)}
-            className={`px-2.5 py-1 text-xs rounded border ${(departmentHeads[person.linkedUid] || []).length ? 'border-teal-300 bg-teal-50 text-teal-800' : 'border-gray-300 text-gray-700 hover:bg-gray-50'}`}
-            title={t('projectCrew.departmentHead.hint')}>
-            {t('projectCrew.departmentHead.button')}
-          </button>
-        )}
-        {state === 'linked' && canManage && (isOwner || !isProjectOwner) && (
-          <button type="button" onClick={() => {
-            if (window.confirm(t('projectCrew.confirmRemove', { name: person.name }))) {
-              // Only removing yourself changes your own access, so only then reload.
-              run(() => unlinkPerson(project.id, person.id), 'projectCrew.errors.saveFailed',
-                person.linkedUid === uid ? onAccessChanged : undefined);
-            }
-          }} className="px-2.5 py-1 text-xs rounded border border-red-200 text-red-700 hover:bg-red-50">{t('projectCrew.actions.removeFromCrew')}</button>
-        )}
-        {at === 'unassigned' && (
-          <button type="button" onClick={() => setMode({ type: 'editPerson', id: person.id, at })} aria-label={t('projectCrew.actions.editPerson', { name: person.name })}
-            className="p-1 text-gray-400 hover:text-gray-700"><Pencil className="w-4 h-4" /></button>
-        )}
+      <div className="flex items-center gap-1.5 justify-end">
+        {primary}
+        <RowMenu items={items} label={t('projectCrew.actions.more', { name: person.name })} />
       </div>
     );
   };
@@ -1301,13 +1439,11 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
             <span className="text-xs px-2 py-0.5 rounded bg-violet-50 text-violet-800">{t('projectCrew.role.editorOnAccept')}</span>
           )}
           <StatePill state={state} matched={!!person?.matchedUid} member={!!person?.candidateUid} byEmail={!!person?.invitedEmail && !person?.invitedUid} />
-          {posMgr && (
+          {posMgr && (candidatesByPosition[position.id] || []).length > 0 && (
             <button type="button" onClick={() => setOpenShortlist(openShortlist === position.id ? '' : position.id)}
               aria-expanded={openShortlist === position.id}
-              className={`px-2.5 py-1 text-xs rounded border ${(candidatesByPosition[position.id] || []).length ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>
-              {(candidatesByPosition[position.id] || []).length
-                ? t('projectCrew.shortlist.count', { count: (candidatesByPosition[position.id] || []).length })
-                : t('projectCrew.shortlist.open')}
+              className="px-2 py-0.5 text-xs rounded-full border border-amber-300 bg-amber-50 text-amber-800">
+              {t('projectCrew.shortlist.count', { count: (candidatesByPosition[position.id] || []).length })}
             </button>
           )}
           {posMgr && state === 'open' && (
@@ -1316,22 +1452,33 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
               <UserPlus className="w-3 h-3" aria-hidden="true" />{t('projectCrew.actions.assign')}
             </button>
           )}
-          {posMgr && person && renderPersonActions(person, position.id, posMgr)}
-          {posMgr && (
-            <div className="flex items-center">
-              <button type="button" onClick={() => setMode({ type: 'editPosition', id: position.id })}
-                aria-label={t('projectCrew.actions.editPosition', { title: position.title })} className="p-1 text-gray-400 hover:text-gray-700">
-                <Pencil className="w-4 h-4" />
-              </button>
-              <button type="button" onClick={() => {
-                if (window.confirm(t('projectCrew.confirmDeletePosition', { title: position.title }))) {
-                  run(() => deletePosition(project.id, position.id), 'projectCrew.errors.saveFailed');
+          {posMgr && (() => {
+            const actions = person ? personActions(person, position.id) : { primary: null, items: [] as RowMenuItem[] };
+            const items: RowMenuItem[] = [
+              {
+                label: (candidatesByPosition[position.id] || []).length
+                  ? t('projectCrew.shortlist.count', { count: (candidatesByPosition[position.id] || []).length })
+                  : t('projectCrew.shortlist.open'),
+                onSelect: () => setOpenShortlist(openShortlist === position.id ? '' : position.id)
+              },
+              ...actions.items,
+              { label: t('projectCrew.actions.editRole'), onSelect: () => setMode({ type: 'editPosition', id: position.id }) },
+              {
+                label: t('projectCrew.actions.deleteRole'), danger: true,
+                onSelect: () => {
+                  if (window.confirm(t('projectCrew.confirmDeletePosition', { title: position.title }))) {
+                    run(() => deletePosition(project.id, position.id), 'projectCrew.errors.saveFailed');
+                  }
                 }
-              }} aria-label={t('projectCrew.actions.deletePosition', { title: position.title })} className="p-1 text-gray-400 hover:text-red-600">
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          )}
+              }
+            ];
+            return (
+              <>
+                {actions.primary}
+                <RowMenu items={items} label={t('projectCrew.actions.more', { name: name || position.title })} />
+              </>
+            );
+          })()}
           {!canManage && isMe && position.assigneeId && (
             <button type="button" onClick={() => {
               if (window.confirm(t('projectCrew.confirmLeave'))) {
@@ -1425,14 +1572,32 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
             <span className="text-xs text-gray-500">{t('projectCrew.filledCount', { filled, total: positions.length })}</span>
           )}
         </div>
+        <div className="flex items-center gap-2">
+        <div className="inline-flex rounded-lg border border-gray-300 p-0.5" role="group" aria-label={t('projectCrew.view.modeLabel')}>
+          {(['view', 'manage'] as const).map(m => (
+            <button key={m} type="button" aria-pressed={viewMode === m} onClick={() => { setViewMode(m); setMode({ type: 'none' }); }}
+              className={`px-3 py-1 text-sm rounded-md ${viewMode === m ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-100'}`}>
+              {t(`projectCrew.view.${m}`)}
+            </button>
+          ))}
+        </div>
         {canManageAny && positions.length > 0 && (
           <button type="button" onClick={() => setContactSheetOpen(true)}
             className="px-3 py-1.5 text-sm rounded border border-gray-300 text-gray-800 hover:bg-gray-50 inline-flex items-center gap-1.5">
             <Contact className="w-4 h-4" aria-hidden="true" />{t('projectCrew.contactSheet.open')}
           </button>
         )}
+        </div>
       </div>
       {contactSheetOpen && <ContactSheetDialog projectId={project.id} onClose={() => setContactSheetOpen(false)} />}
+      {viewMode === 'view' ? (
+        <>
+          <p className="text-xs text-gray-500 mb-4">{t('projectCrew.view.previewNote')}</p>
+          {loading
+            ? <div className="space-y-3" aria-busy="true">{[1, 2, 3].map(i => <div key={i} className="h-12 bg-gray-100 rounded animate-pulse" />)}</div>
+            : <CrewDirectory entries={directoryEntries} />}
+        </>
+      ) : (<>
       {/* Crew and Cast as tabs so cast is never buried under a long crew list. */}
       <div className="flex gap-1 mb-5 border-b border-gray-200" role="tablist" aria-label={t('projectCrew.title')}>
         {(['crew', 'cast'] as PositionKind[]).map(k => {
@@ -1455,7 +1620,9 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
         <div className="space-y-8">
           {tab === 'crew' && renderBlock('crew', crew.length, (
             <div className="space-y-5">
-              {sections.map(section => (
+              <DepartmentFilter options={sections.map(sec => ({ key: sec.key, label: sec.label, count: sec.items.length }))}
+                value={sections.some(sec => sec.key === manageFilter) ? manageFilter : ''} onChange={setManageFilter} />
+              {sections.filter(sec => !manageFilter || !sections.some(x => x.key === manageFilter) || sec.key === manageFilter).map(section => (
                 <div key={section.key}>
                   <h5 className="text-xs font-medium uppercase tracking-wide text-gray-500 mb-1">{section.label}</h5>
                   <ul className="divide-y divide-gray-100">{section.items.map(renderPosition)}</ul>
@@ -1514,6 +1681,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
           )}
         </div>
       )}
+      </>)}
     </section>
   );
 };
