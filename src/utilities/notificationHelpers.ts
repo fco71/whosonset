@@ -243,13 +243,26 @@ function resolveNotificationParams(t: TranslateFn, params?: Record<string, unkno
 
 // Title/body for display: prefer the i18n key (rendered in the reader's locale) and fall
 // back to the stored string (frozen in the sender's locale) for legacy notifications.
+// If a key has no translation yet (e.g. an old tab running a release from before the key
+// existed), i18next returns the key itself: show the stored text, which names the people
+// involved, instead of a raw key.
+function translatedOr(t: TranslateFn, key: string, params: Record<string, unknown>, fallback: string): string {
+  const text = t(key, params);
+  return text && text !== key ? text : (fallback || text);
+}
+
 export function getNotificationTitle(notification: AppNotification, t: TranslateFn): string {
-  if (notification.titleKey) return t(notification.titleKey, resolveNotificationParams(t, notification.i18nParams));
+  if (notification.titleKey) {
+    return translatedOr(t, notification.titleKey, resolveNotificationParams(t, notification.i18nParams), notification.title);
+  }
   return notification.title;
 }
 
 export function getNotificationBody(notification: AppNotification, t: TranslateFn): string {
-  if (notification.bodyKey) return t(notification.bodyKey, resolveNotificationParams(t, notification.i18nParams));
+  if (notification.bodyKey) {
+    return translatedOr(t, notification.bodyKey, resolveNotificationParams(t, notification.i18nParams),
+      notification.body || notification.message);
+  }
   return notification.body || notification.message;
 }
 

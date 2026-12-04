@@ -1,4 +1,5 @@
 import React from 'react';
+import { reloadOnceForStaleChunk } from '../utilities/staleChunk';
 
 interface AppErrorBoundaryState {
   hasError: boolean;
@@ -26,6 +27,7 @@ class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, AppErrorBo
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
+    if (reloadOnceForStaleChunk(error)) return;
     console.error('[AppErrorBoundary] Unhandled render error:', error, errorInfo);
   }
 

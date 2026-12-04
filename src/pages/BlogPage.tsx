@@ -7,6 +7,7 @@ import { fetchBlogPostsPage, fetchOriginalBlogPosts } from '../services/blogServ
 import { BlogPost } from '../types/blog';
 import { buildBlogListStructuredData, CURATED_BLOG_ROBOTS, getBlogPostPath, sanitizeBlogSummary } from '../utilities/blogSeo';
 import { trackConversion } from '../utilities/conversionTracking';
+import { lazyWithReload } from '../utilities/staleChunk';
 import {
   clearPaginationLinks,
   removeStructuredData,
@@ -18,7 +19,7 @@ import {
 
 const BLOG_LIST_SCHEMA_ID = 'blog-list-structured-data';
 const POSTS_PER_PAGE = 18;
-const BlogCommentSection = React.lazy(() => import('../components/Blog/BlogCommentSection'));
+const BlogCommentSection = lazyWithReload(() => import('../components/Blog/BlogCommentSection'));
 
 const BlogPage: React.FC = () => {
   const { currentUser } = useAuth();

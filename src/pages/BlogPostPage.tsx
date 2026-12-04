@@ -16,6 +16,7 @@ import {
 } from '../utilities/blogSeo';
 import { trackConversion } from '../utilities/conversionTracking';
 import { DEFAULT_OG_IMAGE_URL, clearPaginationLinks, removeStructuredData, setPageSeo, setStructuredData } from '../utilities/seo';
+import { lazyWithReload } from '../utilities/staleChunk';
 
 const BLOG_POST_SCHEMA_ID = 'blog-post-structured-data';
 // Article typography for original posts (no @tailwindcss/typography in this project).
@@ -31,7 +32,7 @@ const ORIGINAL_BODY_CLASSES = [
   '[&_code]:rounded [&_code]:bg-gray-100 [&_code]:px-1 [&_code]:text-sm',
 ].join(' ');
 
-const BlogCommentSection = React.lazy(() => import('../components/Blog/BlogCommentSection'));
+const BlogCommentSection = lazyWithReload(() => import('../components/Blog/BlogCommentSection'));
 
 const BlogPostPage: React.FC = () => {
   const { postId } = useParams<{ postId: string }>();

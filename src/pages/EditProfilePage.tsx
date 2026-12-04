@@ -2,9 +2,10 @@ import React, { Suspense } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
+import { lazyWithReload } from '../utilities/staleChunk';
 
 // Lazy load the EditCrewProfile component to improve initial load performance
-const EditCrewProfile = React.lazy(() => import('../components/EditCrewProfile'));
+const EditCrewProfile = lazyWithReload(() => import('../components/EditCrewProfile'));
 
 const EditProfilePage: React.FC = () => {
   const { currentUser } = useAuth();

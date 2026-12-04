@@ -45,9 +45,21 @@ describe('recipient-locale notification rendering', () => {
     expect(getNotificationTitle(n, fakeT)).toBe('Legacy title');
   });
 
+  it('shows the stored text when the key has no translation (no raw keys)', () => {
+    const identityT = (key: string) => key; // i18next returns the key when it's missing
+    const n = makeNotification({
+      title: 'A crew member just joined',
+      body: 'Ana Pérez joined My Film Jobs. Your invite for El Reloj is waiting for them.',
+      titleKey: 'projectCrew.notifications.joinedInvited.title',
+      bodyKey: 'projectCrew.notifications.joinedInvited.body'
+    });
+    expect(getNotificationTitle(n, identityT)).toBe('A crew member just joined');
+    expect(getNotificationBody(n, identityT)).toContain('Ana Pérez');
+  });
+
   it('body falls back through body -> message', () => {
     expect(getNotificationBody(makeNotification({ body: '', message: 'msg only' }), fakeT)).toBe('msg only');
-    expect(getNotificationBody(makeNotification({ bodyKey: 'some.key' }), fakeT)).toContain('some.key');
+    expect(getNotificationBody(makeNotification({ bodyKey: 'some.key', i18nParams: { name: 'Ana' } }), fakeT)).toContain('some.key');
   });
 
   it('resolves params ending in "Key" through t() and exposes them under the base name', () => {

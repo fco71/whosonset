@@ -6,6 +6,7 @@ import { RouterProvider } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
 import { createAppRouter } from './router';
 import AppErrorBoundary from './components/AppErrorBoundary';
+import { reloadOnceForStaleChunk } from './utilities/staleChunk';
 
 // ---------------------------------------------------------------------------
 // Global error handlers
@@ -79,6 +80,11 @@ document.addEventListener(
 
 // Global handler for unhandled promise rejections
 window.addEventListener('unhandledrejection', function (e) {
+  // Old tab after a deploy: reload once to pick up the new release.
+  if (reloadOnceForStaleChunk(e.reason)) {
+    e.preventDefault();
+    return;
+  }
   // Build a usable string from any reason shape:
   //   Error instance     -> message + name
   //   plain object       -> JSON
