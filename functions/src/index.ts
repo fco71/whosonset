@@ -2132,7 +2132,8 @@ export const notifyNewMessage = onDocumentCreated({
         senderName,
         messagePreview,
         recipientEmail,
-        messageUrl: `https://myfilmjobs.com/messages?conversation=${conversationId}`
+        // Same target as the in-app notification: /messages is not a route.
+        messageUrl: `https://myfilmjobs.com/chat?user=${encodeURIComponent(senderId)}`
       }
     });
 

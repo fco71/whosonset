@@ -198,7 +198,8 @@ export class MessagingService {
           fileName: data.fileName,
           fileSize: data.fileSize,
           fileType: data.fileType,
-          reactions: data.reactions || []
+          reactions: data.reactions || [],
+          conversationId
         });
       });
       
@@ -250,7 +251,8 @@ export class MessagingService {
               fileName: data.fileName,
               fileSize: data.fileSize,
               fileType: data.fileType,
-              reactions: data.reactions || []
+              reactions: data.reactions || [],
+              conversationId
             });
           });
           
@@ -374,84 +376,43 @@ export class MessagingService {
 
   // ===== MESSAGE STATUS & REACTIONS =====
 
-  static async markMessageAsRead(messageId: string): Promise<void> {
+  // Messages live under conversations/{conversationId}/messages, and the rules only
+  // let a user list their own conversations, so every per-message write needs the
+  // conversation id the message was loaded from (DirectMessage.conversationId).
+  // The old lookup scanned ALL conversations, which the rules reject outright, so
+  // read receipts, reactions and deletes never saved.
+  private static messageRef(conversationId: string, messageId: string) {
+    return doc(db, 'conversations', conversationId, 'messages', messageId);
+  }
+
+  static async markMessagesAsRead(conversationId: string, messageIds: string[]): Promise<void> {
+    if (!conversationId || messageIds.length === 0) return;
     try {
-      debugLog('[MessagingService] Marking message as read:', messageId);
-
-      // Find the message in conversations subcollection
-      const conversationsQuery = query(collection(db, 'conversations'));
-      const conversationsSnapshot = await getDocs(conversationsQuery);
-      
-      let messageFound = false;
-      let conversationId = '';
-
-      // Search through all conversations to find the message
-      for (const conversationDoc of conversationsSnapshot.docs) {
-        const messagesQuery = query(
-          collection(db, 'conversations', conversationDoc.id, 'messages'),
-          where('__name__', '==', messageId)
-        );
-        const messagesSnapshot = await getDocs(messagesQuery);
-        
-        if (!messagesSnapshot.empty) {
-          messageFound = true;
-          conversationId = conversationDoc.id;
-          break;
-        }
+      // 500 writes per batch is the Firestore limit; chats stay far below it, but chunk anyway.
+      for (let start = 0; start < messageIds.length; start += 500) {
+        const batch = writeBatch(db);
+        messageIds.slice(start, start + 500).forEach(messageId => {
+          batch.update(this.messageRef(conversationId, messageId), {
+            isRead: true,
+            status: 'read',
+            readAt: serverTimestamp()
+          });
+        });
+        await batch.commit();
       }
-
-      if (!messageFound) {
-        console.warn('[MessagingService] Message not found for marking as read:', messageId);
-        return;
-      }
-
-      // Update the message status to 'read'
-      const messageRef = doc(db, 'conversations', conversationId, 'messages', messageId);
-      await updateDoc(messageRef, { 
-        isRead: true, 
-        status: 'read',
-        readAt: serverTimestamp() 
-      });
-
-      debugLog('[MessagingService] Message marked as read successfully:', messageId);
+      debugLog('[MessagingService] Marked messages as read:', messageIds.length);
     } catch (error) {
-      console.error('[MessagingService] Error marking message as read:', error);
+      console.error('[MessagingService] Error marking messages as read:', error);
+      throw error; // the caller forgets these ids so the next snapshot retries
     }
   }
 
-  static async updateMessageStatus(messageId: string, status: 'sending' | 'sent' | 'delivered' | 'read' | 'failed'): Promise<void> {
+  static async updateMessageStatus(conversationId: string, messageId: string, status: 'sending' | 'sent' | 'delivered' | 'read' | 'failed'): Promise<void> {
     try {
       debugLog('[MessagingService] Updating message status:', { messageId, status });
 
-      // Find the message in conversations subcollection
-      const conversationsQuery = query(collection(db, 'conversations'));
-      const conversationsSnapshot = await getDocs(conversationsQuery);
-      
-      let messageFound = false;
-      let conversationId = '';
-
-      // Search through all conversations to find the message
-      for (const conversationDoc of conversationsSnapshot.docs) {
-        const messagesQuery = query(
-          collection(db, 'conversations', conversationDoc.id, 'messages'),
-          where('__name__', '==', messageId)
-        );
-        const messagesSnapshot = await getDocs(messagesQuery);
-        
-        if (!messagesSnapshot.empty) {
-          messageFound = true;
-          conversationId = conversationDoc.id;
-          break;
-        }
-      }
-
-      if (!messageFound) {
-        console.warn('[MessagingService] Message not found for status update:', messageId);
-        return;
-      }
-
       // Update the message status
-      const messageRef = doc(db, 'conversations', conversationId, 'messages', messageId);
+      const messageRef = this.messageRef(conversationId, messageId);
       const updateData: any = { status };
       
       // If marking as read, also update isRead and readAt
@@ -500,38 +461,12 @@ export class MessagingService {
     }
   }
 
-  static async addMessageReaction(messageId: string, userId: string, userName: string, emoji: string): Promise<void> {
+  static async addMessageReaction(conversationId: string, messageId: string, userId: string, userName: string, emoji: string): Promise<void> {
     try {
       debugLog('[MessagingService] Adding reaction:', { messageId, userId, userName, emoji });
 
-      // Find the message in conversations subcollection
-      const conversationsQuery = query(collection(db, 'conversations'));
-      const conversationsSnapshot = await getDocs(conversationsQuery);
-      
-      let messageFound = false;
-      let conversationId = '';
-
-      // Search through all conversations to find the message
-      for (const conversationDoc of conversationsSnapshot.docs) {
-        const messagesQuery = query(
-          collection(db, 'conversations', conversationDoc.id, 'messages'),
-          where('__name__', '==', messageId)
-        );
-        const messagesSnapshot = await getDocs(messagesQuery);
-        
-        if (!messagesSnapshot.empty) {
-          messageFound = true;
-          conversationId = conversationDoc.id;
-          break;
-        }
-      }
-
-      if (!messageFound) {
-        throw new Error('Message not found');
-      }
-
       // Get current message data
-      const messageDoc = await getDoc(doc(db, 'conversations', conversationId, 'messages', messageId));
+      const messageDoc = await getDoc(this.messageRef(conversationId, messageId));
       if (!messageDoc.exists()) {
         throw new Error('Message not found');
       }
@@ -824,39 +759,16 @@ export class MessagingService {
     }
   }
 
-  static async deleteMessage(messageId: string, fileUrl?: string, messageType?: string, deletedByUserId?: string): Promise<void> {
+  static async deleteMessage(conversationId: string, messageId: string, fileUrl?: string, messageType?: string, deletedByUserId?: string): Promise<void> {
     try {
       debugLog('[MessagingService] Deleting message:', { messageId, fileUrl, messageType, deletedByUserId });
 
-      // Find the message in conversations subcollection
-      // We need to search through all conversations to find this message
-      const conversationsQuery = query(collection(db, 'conversations'));
-      const conversationsSnapshot = await getDocs(conversationsQuery);
-      
-      let messageFound = false;
-      let conversationId = '';
-      let messageData: any = null;
-
-      // Search through all conversations to find the message
-      for (const conversationDoc of conversationsSnapshot.docs) {
-        const messagesQuery = query(
-          collection(db, 'conversations', conversationDoc.id, 'messages'),
-          where('__name__', '==', messageId)
-        );
-        const messagesSnapshot = await getDocs(messagesQuery);
-        
-        if (!messagesSnapshot.empty) {
-          messageFound = true;
-          conversationId = conversationDoc.id;
-          messageData = messagesSnapshot.docs[0].data();
-          break;
-        }
-      }
-
-      if (!messageFound) {
+      const messageSnap = await getDoc(this.messageRef(conversationId, messageId));
+      if (!messageSnap.exists()) {
         console.warn('[MessagingService] Message not found, may have been already deleted');
         return;
       }
+      const messageData = messageSnap.data();
 
       const isSenderDeletion = deletedByUserId === messageData.senderId;
 

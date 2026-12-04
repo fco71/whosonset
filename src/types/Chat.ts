@@ -50,6 +50,8 @@ export interface DirectMessage {
   deletedForSender?: boolean;
   deletedForReceiver?: boolean;
   deletedAt?: Date;
+  // Parent conversation, set when the message is loaded; needed for any write to it.
+  conversationId?: string;
 }
 
 export interface ChatNotification {

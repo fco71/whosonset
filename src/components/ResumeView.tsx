@@ -9,9 +9,6 @@ import { formatInstagramHandle } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
 import { getPrivateContact } from '../services/contactService';
 
-// Import html2pdf using require to bypass TypeScript issues
-const html2pdf = require('html2pdf.js');
-
 interface Project {
   projectName: string;
   role: string;

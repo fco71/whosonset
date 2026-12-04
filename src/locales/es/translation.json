@@ -25,7 +25,9 @@
     "signOut": "Cerrar Sesión",
     "signIn": "Iniciar Sesión",
     "getStarted": "Registrarse",
-    "myStudents": "Mis estudiantes"
+    "myStudents": "Mis estudiantes",
+    "openNotifications": "Abrir notificaciones",
+    "myAccount": "Mi cuenta"
   },
   "notificationSettings": {
     "title": "Configuración de Notificaciones",
@@ -1740,6 +1742,8 @@
       "save": "Guardar",
       "enterAnnotation": "Ingresa tu anotación...",
       "enterTag": "Ingresa el contenido de la etiqueta...",
+      "tagCategory": "Categoría",
+      "moreCategories": "Más categorías",
       "writeReply": "Escribe una respuesta..."
     },
     "navigation": {
@@ -2007,6 +2011,7 @@
       "residences": "residencias"
     },
     "builder": {
+      "pdfLoadError": "No se pudo preparar el PDF. Revisa tu conexión e inténtalo de nuevo.",
       "title": "Constructor de Currículum",
       "description": "Crea, actualiza y descarga fácilmente tu currículum profesional de la industria cinematográfica. Muestra tu experiencia, habilidades y proyectos a productores y colaboradores.",
       "edit": "Editar",
@@ -2461,5 +2466,58 @@
       "chosen": "{{name}} ahora ocupa {{title}}. Invítale cuando quieras."
     },
     "linkAccountHint": "Indica qué cuenta del sitio es esta persona, aunque el nombre sea distinto (Juana Pérez → Juana Pérez Gómez)."
+  },
+  "notFoundPage": {
+    "title": "Página no encontrada",
+    "body": "Puede que el enlace sea antiguo o tenga un error.",
+    "home": "Inicio",
+    "crew": "Directorio de equipo",
+    "collaboration": "Grupos y guiones",
+    "blog": "Blog",
+    "linksLabel": "A dónde ir"
+  },
+  "routeError": {
+    "title": "Algo salió mal",
+    "body": "No se pudo mostrar esta página. Recargarla suele resolverlo.",
+    "updatedTitle": "El sitio se acaba de actualizar",
+    "updatedBody": "Recarga la página para ver la versión más reciente.",
+    "reload": "Recargar página",
+    "home": "Ir al inicio"
+  },
+  "contactPage": {
+    "back": "Volver a My Film Jobs",
+    "title": "Contáctanos",
+    "subtitle": "Preguntas, problemas o ideas: escríbenos.",
+    "infoTitle": "Escríbenos",
+    "emailTitle": "Correo",
+    "topicsTitle": "Sobre qué puedes escribirnos",
+    "topicsBody": "Ayuda con tu cuenta, problemas técnicos, alianzas, clases y comentarios.",
+    "faqTitle": "Preguntas frecuentes",
+    "faqPasswordQ": "¿Cómo restablezco mi contraseña?",
+    "faqPasswordA": "Usa el enlace \"¿Olvidaste tu contraseña?\" en la página de inicio de sesión.",
+    "faqProfileQ": "¿Cómo actualizo mi perfil?",
+    "faqProfileA": "Abre tu perfil y elige \"Editar perfil\".",
+    "faqDeleteQ": "¿Cómo elimino mi cuenta?",
+    "faqDeleteA": "Ve a Configuración y elige \"Eliminar cuenta\", o escríbenos y te ayudamos.",
+    "formTitle": "Envíanos un mensaje",
+    "formHint": "Se abrirá tu aplicación de correo con el mensaje listo para enviar a {{email}}.",
+    "opened": "Tu aplicación de correo debería abrirse con el mensaje listo. Pulsa enviar allí. Si no se abrió nada, escribe a {{email}}.",
+    "name": "Nombre",
+    "namePlaceholder": "Tu nombre completo",
+    "email": "Correo",
+    "emailPlaceholder": "tu@ejemplo.com",
+    "subject": "Asunto",
+    "subjectPlaceholder": "Elige un asunto",
+    "subjects": {
+      "general": "Pregunta general",
+      "technical": "Soporte técnico",
+      "account": "Ayuda con la cuenta",
+      "business": "Alianzas",
+      "feedback": "Comentarios",
+      "other": "Otro"
+    },
+    "message": "Mensaje",
+    "messagePlaceholder": "¿En qué te ayudamos?",
+    "submit": "Escribir el correo"
   }
 }

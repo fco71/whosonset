@@ -7,7 +7,6 @@ import {
   WorkspaceMember,
   WorkspaceRole
 } from '../../types/Collaboration';
-import CollaborativeTasksHub from '../CollaborativeTasks/CollaborativeTasksHub';
 import './CollaborationHub.scss';
 import UserAutocomplete, { UserAutocompleteOption } from './UserAutocomplete';
 import { toast } from 'react-hot-toast';
@@ -86,8 +85,10 @@ interface UserSearchResult {
 type WorkspaceCreationStep = 'details' | 'members' | 'settings';
 
 // Define TabType at the top of the file
-type TabType = 'workspaces' | 'tasks' | 'screenplays' | 'classes';
-const TAB_TYPES: TabType[] = ['workspaces', 'tasks', 'screenplays', 'classes'];
+// The old 'tasks' tab was removed (it could not load and no task was ever created);
+// an old ?tab=tasks link falls back to the default tab below.
+type TabType = 'workspaces' | 'screenplays' | 'classes';
+const TAB_TYPES: TabType[] = ['workspaces', 'screenplays', 'classes'];
 
 const WORKSPACE_DELETE_RECOVERY_DAYS = 7;
 // Labels + descriptions are resolved via i18n at render time (collaboration.roles.*)
@@ -2228,19 +2229,6 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
     );
   };
 
-  const renderTasksTab = () => (
-    <div className="tasks-tab">
-      <div className="tasks-header">
-        <h2>{t('collaboration.tasksTab.title')}</h2>
-        <p>{t('collaboration.tasksTab.subtitle')}</p>
-      </div>
-
-      <div className="tasks-content">
-        <CollaborativeTasksHub projectId={projectId || 'default-project'} />
-      </div>
-    </div>
-  );
-
   const renderScreenplaysTab = () => {
     // Group screenplays live on each group's page now; this tab keeps personal
     // (no-group) work plus, for supervisors, a cross-group queue of submissions.
@@ -2671,8 +2659,6 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
     switch (activeTab) {
       case 'workspaces':
         return renderWorkspacesTab();
-      case 'tasks':
-        return renderTasksTab();
       case 'screenplays':
         return renderScreenplaysTab();
       case 'classes':
@@ -2738,17 +2724,6 @@ const CollaborationHub: React.FC<CollaborationHubProps> = ({ projectId }) => {
               </button>
               
 
-              <button 
-                className={`nav-item ${activeTab === 'tasks' ? 'active' : ''}`}
-                onClick={() => setActiveTab('tasks')}
-              >
-                <svg className="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-                  <polyline points="22,4 12,14.01 9,11.01"/>
-                </svg>
-                <span className="nav-label">{t('collaboration.tasks')}</span>
-              </button>
-              
               <button 
                 className={`nav-item ${activeTab === 'screenplays' ? 'active' : ''}`}
                 onClick={() => setActiveTab('screenplays')}

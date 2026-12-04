@@ -22,6 +22,7 @@ import {
   Screenplay
 } from '../components/Collaboration/workspaceAccess';
 import { normalizeScene, sceneCsvMetadata, SceneMark } from './sceneService';
+import { canonicalTagType } from '../components/Collaboration/tagTypes';
 
 // Firestore/Storage mutations shared by CollaborationHub and WorkspaceDetailPage.
 // Callers own validation, permission checks, and user-facing toasts; functions here
@@ -414,7 +415,7 @@ export async function exportWorkspaceGradingCsv(params: {
     });
   const allRows: Row[] = [
     ...rowsFromNotes(allAnnotations, t('collaboration.gradingReport.types.annotation'), () => '', n => n.annotation || ''),
-    ...rowsFromNotes(allTags, t('collaboration.gradingReport.types.tag'), n => n.tagType ? t(`screenplay.categories.${n.tagType}`, { defaultValue: n.tagType }) : '', n => n.content || '')
+    ...rowsFromNotes(allTags, t('collaboration.gradingReport.types.tag'), n => n.tagType ? t(`screenplay.categories.${canonicalTagType(n.tagType)}`, { defaultValue: n.tagType }) : '', n => n.content || '')
   ];
   allRows.sort((a, b) => a.student.localeCompare(b.student) || a.screenplay.localeCompare(b.screenplay) || a.page - b.page || a.timestamp.localeCompare(b.timestamp));
   const csv = '﻿' + [headers, ...allRows.map(r => [r.student, r.screenplay, r.reviewStatus, r.reviewNote, r.type, r.category, r.page, r.scene, r.scriptDay, r.unit, r.sequence, r.estimatedTime, r.pageEighths, r.content, r.author, r.supervisor, r.resolved, r.timestamp].map(escapeCsv).join(','))].join('\r\n');

@@ -32,9 +32,9 @@ import LocationSelector from './LocationSelector';
 import ResumeDownloadButton from './ResumeDownloadButton';
 import { getCleanInstagramHandle } from '../lib/utils';
 import { PhotoConflictMonitor } from '../utilities/photoConflictMonitor';
+import { reloadOnceForStaleChunk } from '../utilities/staleChunk';
+import toast from 'react-hot-toast';
 
-// Import html2pdf using require to bypass TypeScript issues
-const html2pdf = require('html2pdf.js');
 
 // Interfaces remain the same
 interface JobDepartment {
@@ -196,8 +196,20 @@ const EditCrewProfile: React.FC = () => {
   // PDF download functionality
   const resumeRef = useRef<HTMLDivElement | null>(null);
 
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
     if (!resumeRef.current) return;
+    // Loaded on click: html2pdf (with html2canvas + jsPDF) is ~900 KB and only
+    // this button needs it, so it stays out of the profile pages' bundle.
+    let html2pdf: typeof import('html2pdf.js').default;
+    try {
+      ({ default: html2pdf } = await import('html2pdf.js'));
+    } catch (error) {
+      // Old tab after a deploy: reload once; otherwise (offline) say so instead of doing nothing.
+      if (reloadOnceForStaleChunk(error)) return;
+      console.error('[EditCrewProfile] Could not load the PDF exporter:', error);
+      toast.error(t('resume.builder.pdfLoadError', 'Could not prepare the PDF. Check your connection and try again.'));
+      return;
+    }
 
     // Get the element to be converted to PDF
     const element = resumeRef.current;
@@ -206,10 +218,10 @@ const EditCrewProfile: React.FC = () => {
     // Margins are 0 because ResumeView already has its own A4 padding built in.
     // This ensures what you see in the preview is exactly what gets downloaded.
     const opt = {
-      margin: [0, 0, 0, 0],
+      margin: [0, 0, 0, 0] as [number, number, number, number],
       filename: `${form.name.replace(/\s+/g, '_')}_Resume.pdf`,
       image: {
-        type: 'jpeg',
+        type: 'jpeg' as const,
         quality: 0.98
       },
       html2canvas: {
@@ -223,9 +235,9 @@ const EditCrewProfile: React.FC = () => {
         height: 1123,  // A4 height in px at 96dpi (297mm)
       },
       jsPDF: {
-        unit: 'mm',
+        unit: 'mm' as const,
         format: 'a4',
-        orientation: 'portrait',
+        orientation: 'portrait' as const,
         compress: true,
       },
     };

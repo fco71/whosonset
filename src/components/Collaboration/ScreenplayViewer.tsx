@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { collection, addDoc, query, where, orderBy, getDocs, onSnapshot, updateDoc, doc, deleteDoc, arrayUnion, arrayRemove, limit, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { collection, addDoc, query, where, orderBy, getDocs, onSnapshot, updateDoc, doc, deleteDoc, arrayRemove, limit, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { canonicalTagType, MORE_TAG_TYPES, PRIMARY_TAG_TYPES, readLastTagType, rememberTagType, tagTextFromSelection } from './tagTypes';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
@@ -34,7 +35,9 @@ const debugLog = (...args: unknown[]) => {
 
 // pdfjs-dist v5 (pulled in by react-pdf v10) only ships the ES-module worker (.mjs).
 // jsDelivr serves the npm package version directly; cdnjs does not host every pdfjs-dist release.
-pdfjs.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+// Served from our own origin: webpack emits the worker as a hashed asset next to the
+// bundle (react-pdf's webpack 5 setup), so the viewer no longer depends on jsDelivr.
+pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
 
 const PDF_PAGE_GAP = 20;
 const PDF_SCROLL_PADDING = 40;
@@ -113,22 +116,6 @@ interface Tag {
   mentionedUserIds?: string[];
 }
 
-interface ScreenplaySession {
-  id: string;
-  screenplayId: string;
-  projectId: string;
-  participants: string[];
-  activeUsers: {
-    userId: string;
-    userName: string;
-    userAvatar?: string;
-    lastSeen: Date;
-    currentPage: number;
-  }[];
-  createdAt: Date;
-  updatedAt: Date;
-}
-
 // Helper to convert Firestore timestamp or Date to JS Date
 const toDate = (ts: any) => {
   if (!ts) return new Date();
@@ -151,7 +138,7 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
   const [tags, setTags] = useState<Tag[]>([]);
   const [newAnnotation, setNewAnnotation] = useState('');
   const [newTag, setNewTag] = useState('');
-  const [selectedTagType, setSelectedTagType] = useState<Tag['tagType']>('character');
+  const [selectedTagType, setSelectedTagType] = useState<Tag['tagType']>(() => readLastTagType());
   const [numPages, setNumPages] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -160,8 +147,6 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
   const [showOverlays, setShowOverlays] = useState(true);
   const [selectedElement, setSelectedElement] = useState<string | null>(null);
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
-  const [session, setSession] = useState<ScreenplaySession | null>(null);
-  const [activeUsers, setActiveUsers] = useState<ScreenplaySession['activeUsers']>([]);
   const [viewMode, setViewMode] = useState<'single' | 'split' | 'fullscreen'>('single');
   const [filterType, setFilterType] = useState<'all' | 'annotations' | 'tags' | 'resolved'>('all');
   const [statusFilter, setStatusFilter] = useState<'open' | 'mine' | 'from_teacher' | 'all'>('open');
@@ -188,7 +173,6 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
   const [addingFountainNote, setAddingFountainNote] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'time' | 'page' | 'type' | 'user'>('time');
-  const [showUserCursors, setShowUserCursors] = useState(true);
   const [autoSync, setAutoSync] = useState(true);
   const [annotationInput, setAnnotationInput] = useState('');
   const [activeThread, setActiveThread] = useState<Annotation | null>(null);
@@ -225,8 +209,6 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
   );
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyInput, setReplyInput] = useState('');
-  const [userPresence, setUserPresence] = useState<{[key: string]: {isOnline: boolean, lastSeen: Date, currentPage: number}}>({});
-  const [previousActiveUsers, setPreviousActiveUsers] = useState<ScreenplaySession['activeUsers']>([]);
   const [showAddCollaboratorModal, setShowAddCollaboratorModal] = useState(false);
   const [collaboratorSearch, setCollaboratorSearch] = useState('');
   const [collaboratorResults, setCollaboratorResults] = useState<Array<{id: string; name?: string; email?: string; avatar?: string; role?: string; isFollowing: boolean; connectionStatus: string}>>([]);
@@ -589,7 +571,7 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
     e.stopPropagation();
   };
 
-  // Initialize collaboration session
+  // Load screenplay metadata and start the annotation/tag listeners
   useEffect(() => {
     debugLog('[DEBUG] ScreenplayViewer mounted with screenplay:', screenplay);
     setError(null);
@@ -660,7 +642,6 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
     }, err => {
       console.error('Failed to read screenplay metadata:', err);
     });
-    initializeSession();
     // Single source of truth for annotations/tags — onSnapshot. The previous one-shot
     // loadAnnotations()/loadTags() calls created a brief race against the live listeners.
     const stopRealTimeSync = startRealTimeSync();
@@ -723,85 +704,6 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
     return () => unsubscribe();
   }, [currentUser?.uid, screenplay.id, screenplayWorkspaceId]);
 
-  const initializeSession = async () => {
-    try {
-      const sessionData = {
-        screenplayId: screenplay.id,
-        projectId: projectId,
-        participants: [currentUser?.uid || ''],
-        activeUsers: [{
-          userId: currentUser?.uid || '',
-          userName: currentUser?.displayName || 'Anonymous',
-          userAvatar: currentUser?.photoURL || '',
-          lastSeen: new Date(),
-          currentPage: 1
-        }],
-        createdAt: new Date(),
-        updatedAt: new Date()
-      };
-
-      const sessionRef = await addDoc(collection(db, 'screenplaySessions'), sessionData);
-      setSession({ id: sessionRef.id, ...sessionData });
-    } catch (error) {
-      console.error('Error initializing session:', error);
-    }
-  };
-
-  const updateUserPresence = async () => {
-    if (!session || !currentUser) return;
-    
-    try {
-      const userPresenceData = {
-        userId: currentUser.uid,
-        userName: currentUser.displayName || 'Anonymous',
-        userAvatar: currentUser.photoURL || '',
-        lastSeen: new Date(),
-        currentPage: 1, // This would be updated based on actual page
-        isOnline: true
-      };
-
-      // Update session with current user's presence
-      const sessionRef = doc(db, 'screenplaySessions', session.id);
-      await updateDoc(sessionRef, {
-        activeUsers: arrayUnion(userPresenceData),
-        updatedAt: new Date()
-      });
-
-      // Update local state
-      setActiveUsers(prev => {
-        const existingUser = prev.find(u => u.userId === currentUser.uid);
-        if (existingUser) {
-          return prev.map(u => u.userId === currentUser.uid ? userPresenceData : u);
-        } else {
-          return [...prev, userPresenceData];
-        }
-      });
-    } catch (error) {
-      console.error('Error updating user presence:', error);
-    }
-  };
-
-  const removeUserPresence = async () => {
-    if (!session || !currentUser) return;
-    
-    try {
-      const sessionRef = doc(db, 'screenplaySessions', session.id);
-      await updateDoc(sessionRef, {
-        activeUsers: arrayRemove({
-          userId: currentUser.uid,
-          userName: currentUser.displayName || 'Anonymous',
-          userAvatar: currentUser.photoURL || '',
-          lastSeen: new Date(),
-          currentPage: 1,
-          isOnline: false
-        }),
-        updatedAt: new Date()
-      });
-    } catch (error) {
-      console.error('Error removing user presence:', error);
-    }
-  };
-
   const startRealTimeSync = () => {
     // Real-time annotations sync
     const annotationsQuery = query(
@@ -847,43 +749,6 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
       })) as Tag[];
       setTags(tagsData);
     });
-
-    // Enhanced real-time session sync with presence
-    if (session) {
-      const sessionUnsubscribe = onSnapshot(doc(db, 'screenplaySessions', session.id), (doc) => {
-        if (doc.exists()) {
-          const sessionData = doc.data() as ScreenplaySession;
-          setSession(sessionData);
-          
-          // Process active users and remove stale entries
-          const now = new Date();
-          const activeUsersData = sessionData.activeUsers.filter(user => {
-            const lastSeen = new Date(user.lastSeen);
-            const timeDiff = now.getTime() - lastSeen.getTime();
-            return timeDiff < 60000; // Remove users inactive for more than 1 minute
-          });
-          
-          setActiveUsers(activeUsersData);
-          
-          // Update presence state
-          const presenceData: {[key: string]: {isOnline: boolean, lastSeen: Date, currentPage: number}} = {};
-          activeUsersData.forEach(user => {
-            presenceData[user.userId] = {
-              isOnline: true,
-              lastSeen: new Date(user.lastSeen),
-              currentPage: user.currentPage
-            };
-          });
-          setUserPresence(presenceData);
-        }
-      });
-
-      return () => {
-        annotationsUnsubscribe();
-        tagsUnsubscribe();
-        sessionUnsubscribe();
-      };
-    }
 
     return () => {
       annotationsUnsubscribe();
@@ -1179,6 +1044,7 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
       };
 
       await addDoc(collection(db, 'screenplayTags'), tagData);
+      rememberTagType(selectedTagType);
       setNewTag('');
       toast.success(t('screenplay.toasts.tagAdded'));
 
@@ -1385,7 +1251,7 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
         const metadata = sceneDetails(tag.pageNumber ?? 0, tag.position?.y || 0);
         return {
           type: t('screenplay.export.types.tag'),
-          category: tag.tagType ? t(`screenplay.categories.${tag.tagType}`, { defaultValue: tag.tagType }) : '',
+          category: tag.tagType ? t(`screenplay.categories.${canonicalTagType(tag.tagType)}`, { defaultValue: tag.tagType }) : '',
           page: tag.pageNumber ?? 0,
           ...metadata,
           content: tag.content || '',
@@ -1727,7 +1593,7 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
       positionY: tagItem.position?.y || 0,
       resolved: tagItem.resolved,
       color: tagItem.color,
-      category: tagItem.tagType
+      category: tagItem.tagType ? canonicalTagType(tagItem.tagType) : tagItem.tagType
     }))
   ], [annotations, tags]);
 
@@ -1793,79 +1659,6 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
       });
     });
   }, [annotations]);
-
-  // Initialize user presence and session
-  useEffect(() => {
-    if (!currentUser) return;
-
-    const initializePresence = async () => {
-      try {
-        // Initialize session first
-        await initializeSession();
-        
-        // Set up presence update interval
-        const presenceInterval = setInterval(updateUserPresence, 30000); // Update every 30 seconds
-        
-        // Initial presence update
-        await updateUserPresence();
-        
-        // Set up page visibility change handler
-        const handleVisibilityChange = () => {
-          if (document.hidden) {
-            // User switched tabs or minimized window
-            removeUserPresence();
-          } else {
-            // User returned to the tab
-            updateUserPresence();
-          }
-        };
-        
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-        
-        // Cleanup function
-        return () => {
-          clearInterval(presenceInterval);
-          document.removeEventListener('visibilitychange', handleVisibilityChange);
-          removeUserPresence();
-        };
-      } catch (error) {
-        console.error('Error initializing presence:', error);
-      }
-    };
-
-    const cleanup = initializePresence();
-    
-    return () => {
-      cleanup.then(cleanupFn => cleanupFn?.());
-    };
-  }, [currentUser, session?.id]);
-
-  useEffect(() => {
-    // Check for user presence changes and show notifications
-    if (activeUsers.length > 0 && previousActiveUsers.length > 0) {
-      const newUsers = activeUsers.filter(user => 
-        !previousActiveUsers.find(prevUser => prevUser.userId === user.userId)
-      );
-      
-      const leftUsers = previousActiveUsers.filter(user => 
-        !activeUsers.find(currentUser => currentUser.userId === user.userId)
-      );
-      
-      newUsers.forEach(user => {
-        if (user.userId !== currentUser?.uid) {
-          toast.success(`${user.userName} joined the session`);
-        }
-      });
-      
-      leftUsers.forEach(user => {
-        if (user.userId !== currentUser?.uid) {
-          toast(`${user.userName} left the session`);
-        }
-      });
-    }
-    
-    setPreviousActiveUsers(activeUsers);
-  }, [activeUsers, currentUser]);
 
   // Real-time collaborators listener.
   //
@@ -2648,55 +2441,6 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
                     }}
                   />
 
-                  {/* Visual Overlays */}
-                  {showOverlays && (
-                    <>
-                      {/* User Cursors */}
-                      {false && showUserCursors && activeUsers.map(user => (
-                        <div
-                          key={user.userId}
-                          className="user-cursor"
-                          style={{
-                            position: 'absolute',
-                            left: 50, // This would be calculated from user's actual position
-                            top: 50,
-                            zIndex: 15
-                          }}
-                        >
-                          <div className="cursor-pointer" style={{ color: '#FF6B6B' }}>👆</div>
-                          <div className="cursor-label">{user.userName}</div>
-                        </div>
-                      ))}
-                      
-                      {/* Floating Collaboration Indicator */}
-                      {activeUsers.length > 1 && (
-                        <div className="floating-collaboration-indicator">
-                          <div className="indicator-content">
-                            <div className="active-users-count">
-                              <span className="count">{activeUsers.length}</span>
-                              <span className="label">collaborating</span>
-                            </div>
-                            <div className="users-avatars">
-                              {activeUsers.slice(0, 3).map(user => (
-                                <div key={user.userId} className="mini-avatar" title={user.userName}>
-                                  {user.userAvatar ? (
-                                    <img src={user.userAvatar} alt={user.userName} />
-                                  ) : (
-                                    <div className="mini-avatar-placeholder">
-                                      {user.userName.charAt(0).toUpperCase()}
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                              {activeUsers.length > 3 && (
-                                <div className="more-users">+{activeUsers.length - 3}</div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
                 </>
               ) : (
                 <div>No PDF URL provided.</div>
@@ -2961,52 +2705,6 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
                 )}
 
                 <div className="panel-content">
-                  {/* Active Users */}
-                  <div className="active-users">
-                    <h4>👥 Active Users ({activeUsers.length})</h4>
-                    <div className="users-list">
-                      {activeUsers.map(user => {
-                        const isCurrentUser = user.userId === currentUser?.uid;
-                        const isOnline = userPresence[user.userId]?.isOnline || isCurrentUser;
-                        const lastSeen = userPresence[user.userId]?.lastSeen;
-                        
-                        return (
-                          <div key={user.userId} className="user-item">
-                            <div className="user-avatar">
-                              {user.userAvatar ? (
-                                <img src={user.userAvatar} alt={user.userName} />
-                              ) : (
-                                <div className="avatar-placeholder">{user.userName.charAt(0).toUpperCase()}</div>
-                              )}
-                              <div className={`online-indicator ${isOnline ? 'online' : 'offline'}`}></div>
-                            </div>
-                            <div className="user-info">
-                              <span className="user-name">
-                                {isCurrentUser ? `${user.userName} (You)` : user.userName}
-                              </span>
-                              <span className="user-status">
-                                {isOnline ? '🟢 Online' : '🔴 Offline'}
-                                {!isOnline && lastSeen && (
-                                  <span className="last-seen">
-                                    {' '}• {formatTimeAgo(lastSeen)}
-                                  </span>
-                                )}
-                              </span>
-                              <span className="user-page">
-                                Page {userPresence[user.userId]?.currentPage || 1}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                      {activeUsers.length === 0 && (
-                        <div className="no-users">
-                          <span>No other users currently viewing</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
                   {/* Collaborators */}
                   <div className="collaborators-section">
                     <h4>🤝 {t('screenplay.collaborators')} ({collaborators.filter(user => user && user.id && user.name).length})</h4>
@@ -3454,7 +3152,7 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
                               className="tag-type"
                               style={{ backgroundColor: tag.color }}
                             >
-                              {tag.tagType}
+                              {t(`screenplay.categories.${canonicalTagType(tag.tagType)}`, { defaultValue: tag.tagType })}
                             </span>
                             <span className="tag-text">{tag.content}</span>
                           </div>
@@ -3569,39 +3267,22 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
               <>
                 <select
                   value={selectedTagType}
-                  onChange={e => setSelectedTagType(e.target.value as Tag['tagType'])}
+                  onChange={e => {
+                    const next = e.target.value as Tag['tagType'];
+                    setSelectedTagType(next);
+                    rememberTagType(next);
+                  }}
+                  aria-label={t('screenplay.popup.tagCategory', 'Category')}
                   style={{ width: '100%', marginBottom: 8, border: '1px solid #d1d5db', borderRadius: 6, padding: 8, fontSize: 13, fontFamily: 'inherit' }}
                 >
-                  <option value="cast_member">{t('screenplay.categories.cast_member')}</option>
-                  <option value="background_actors">{t('screenplay.categories.background_actors')}</option>
-                  <option value="stunts">{t('screenplay.categories.stunts')}</option>
-                  <option value="vehicles">{t('screenplay.categories.vehicles')}</option>
-                  <option value="props">{t('screenplay.categories.props')}</option>
-                  <option value="camera">{t('screenplay.categories.camera')}</option>
-                  <option value="special_effects">{t('screenplay.categories.special_effects')}</option>
-                  <option value="wardrobe">{t('screenplay.categories.wardrobe')}</option>
-                  <option value="makeup_hair">{t('screenplay.categories.makeup_hair')}</option>
-                  <option value="animals">{t('screenplay.categories.animals')}</option>
-                  <option value="animal_wrangler">{t('screenplay.categories.animal_wrangler')}</option>
-                  <option value="music">{t('screenplay.categories.music')}</option>
-                  <option value="sound">{t('screenplay.categories.sound')}</option>
-                  <option value="art_department">{t('screenplay.categories.art_department')}</option>
-                  <option value="set_dressing">{t('screenplay.categories.set_dressing')}</option>
-                  <option value="greenery">{t('screenplay.categories.greenery')}</option>
-                  <option value="special_equipment">{t('screenplay.categories.special_equipment')}</option>
-                  <option value="security">{t('screenplay.categories.security')}</option>
-                  <option value="additional_labor">{t('screenplay.categories.additional_labor')}</option>
-                  <option value="vfx">{t('screenplay.categories.vfx')}</option>
-                  <option value="mechanical_effects">{t('screenplay.categories.mechanical_effects')}</option>
-                  <option value="miscellaneous">{t('screenplay.categories.miscellaneous')}</option>
-                  <option value="notes">{t('screenplay.categories.notes')}</option>
-                  <option value="comments">{t('screenplay.categories.comments')}</option>
-                  <option value="set">{t('screenplay.categories.set')}</option>
-                  <option value="sequence">{t('screenplay.categories.sequence')}</option>
-                  <option value="script_day">{t('screenplay.categories.script_day')}</option>
-                  <option value="unit">{t('screenplay.categories.unit')}</option>
-                  <option value="location">{t('screenplay.categories.location')}</option>
-                  <option value="other">{t('screenplay.categories.other')}</option>
+                  {PRIMARY_TAG_TYPES.map(type => (
+                    <option key={type} value={type}>{t(`screenplay.categories.${type}`)}</option>
+                  ))}
+                  <optgroup label={t('screenplay.popup.moreCategories', 'More categories')}>
+                    {MORE_TAG_TYPES.map(type => (
+                      <option key={type} value={type}>{t(`screenplay.categories.${type}`)}</option>
+                    ))}
+                  </optgroup>
                 </select>
                 <input
                   type="text"
@@ -3715,7 +3396,8 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
                 <button
                   onClick={() => {
                     setPopupType('tag');
-                    setNewTag('');
+                    // Prefill with the highlighted words: students tag what they selected.
+                    setNewTag(tagTextFromSelection(selectedText));
                   }}
                   style={{ background: 'var(--warning-500)', color: 'white', border: 'none', borderRadius: 6, padding: '8px 12px', fontSize: 13, cursor: 'pointer', transition: 'background 0.2s ease' }}
                 >

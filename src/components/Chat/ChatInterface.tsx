@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { MessagingService, ConversationSummary } from '../../services/messagingService';
 import { DirectMessage } from '../../types/Chat';
-import { collection, getDocs, where, limit, query as firestoreQuery, doc, getDoc } from 'firebase/firestore';
+import { collection, getDocs, where, limit, query as firestoreQuery } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { imageErrorFallback } from '../../utilities/imageErrorFallback';
 import { useTranslation } from 'react-i18next';
-import EmailNotificationService from '../../services/emailNotificationService';
 import './ChatInterface.scss';
 
 interface ChatInterfaceProps {
@@ -188,30 +187,29 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
     };
   }, [selectedUser, currentUserId]);
 
-  // Mark messages as read when they are viewed
+  // Mark messages as read when they are viewed: one batched write per change.
+  // markingReadRef keeps ids already sent so the listener's echo doesn't resend them.
+  const markingReadRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!selectedUser || !currentUserId || messages.length === 0) return;
 
-    // Mark unread messages from the other user as read
     const unreadMessages = messages.filter(
-      message => 
-        message.senderId === selectedUser && 
-        !message.isRead && 
-        message.status !== 'read'
+      message =>
+        message.senderId === selectedUser &&
+        !message.isRead &&
+        message.status !== 'read' &&
+        !!message.conversationId &&
+        !markingReadRef.current.has(message.id)
     );
+    if (unreadMessages.length === 0) return;
 
-    if (unreadMessages.length > 0) {
-      console.log('[ChatInterface] Marking messages as read:', unreadMessages.length);
-      
-      // Mark each unread message as read
-      unreadMessages.forEach(async (message) => {
-        try {
-          await MessagingService.markMessageAsRead(message.id);
-        } catch (error) {
-          console.error('[ChatInterface] Error marking message as read:', error);
-        }
-      });
-    }
+    const conversationId = unreadMessages[0].conversationId as string;
+    const ids = unreadMessages.map(message => message.id);
+    ids.forEach(id => markingReadRef.current.add(id));
+    MessagingService.markMessagesAsRead(conversationId, ids).catch(error => {
+      console.error('[ChatInterface] Error marking messages as read:', error);
+      ids.forEach(id => markingReadRef.current.delete(id));
+    });
   }, [messages, selectedUser, currentUserId]);
 
   // Cleanup
@@ -319,29 +317,6 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
     const conv = conversations.find(c => c.userId === userId);
     return conv || null;
   }, [conversations]);
-
-  // Get user email for notifications
-  const getUserEmail = useCallback(async (userId: string): Promise<string | null> => {
-    try {
-      console.log('[ChatInterface] Getting email for user:', userId);
-      
-      // Read from the users collection only. The crewProfiles doc no longer
-      // carries email (it's public when published); the signed-in-readable
-      // users/{uid}.email is the recipient source for notifications.
-      const userDoc = await getDoc(doc(db, 'users', userId));
-      if (userDoc.exists()) {
-        const email = userDoc.data()?.email;
-        console.log('[ChatInterface] Found email in users collection:', email);
-        return email || null;
-      }
-
-      console.log('[ChatInterface] No email found for user:', userId);
-      return null;
-    } catch (error) {
-      console.error('Error getting user email:', error);
-      return null;
-    }
-  }, []);
 
   // File handling - optimized
   const handleFileSelect = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
@@ -501,9 +476,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   }, []);
 
   // Reaction handling
-  const addReaction = useCallback(async (messageId: string, emoji: string) => {
+  const addReaction = useCallback(async (message: DirectMessage, emoji: string) => {
+    if (!message.conversationId) return;
     try {
-      await MessagingService.addMessageReaction(messageId, currentUserId, currentUserName, emoji);
+      await MessagingService.addMessageReaction(message.conversationId, message.id, currentUserId, currentUserName, emoji);
       setShowReactionPicker(null);
     } catch (error) {
       console.error('Error adding reaction:', error);
@@ -542,34 +518,15 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           : msg
       ));
 
-      // Send email notification
-      try {
-        const recipientEmail = await getUserEmail(selectedUser);
-        if (recipientEmail) {
-          console.log('[ChatInterface] Sending email notification to:', recipientEmail);
-          const messagePreview = content.length > 50 ? content.substring(0, 50) + '...' : content;
-          await EmailNotificationService.sendChatNotification(
-            recipientEmail,
-            currentUserName,
-            messagePreview,
-            undefined, // conversationUrl
-            selectedUser // userId
-          );
-          console.log('[ChatInterface] Email notification sent successfully to:', recipientEmail);
-        } else {
-          console.log('[ChatInterface] No email found for recipient:', selectedUser);
-        }
-      } catch (emailError) {
-        console.error('Error sending email notification:', emailError);
-        // Don't fail the message send if email notification fails
-      }
+      // The chat email is sent by the notifyNewMessage Cloud Function (with the
+      // recipient's preference and a cooldown); sending one here too doubled it.
     } catch (error) {
       console.error('Error sending message:', error);
       setMessages(prev => prev.filter(msg => msg.id !== `temp_${Date.now()}`));
     } finally {
       setSending(false);
     }
-  }, [selectedUser, sending, currentUserId, messageInput, currentUserName, getUserEmail]);
+  }, [selectedUser, sending, currentUserId, messageInput, currentUserName]);
 
   const handleKeyPress = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -743,7 +700,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
                   const confirmMessage = 'Delete this message for everyone?';
                   if (window.confirm(confirmMessage)) {
                     try {
-                      await MessagingService.deleteMessage(message.id, message.fileUrl, message.messageType, currentUserId);
+                      if (!message.conversationId) return;
+                      await MessagingService.deleteMessage(message.conversationId, message.id, message.fileUrl, message.messageType, currentUserId);
                       // The message will be updated via the listener, no need to manually update state
                     } catch (error) {
                       console.error('Error deleting message:', error);
@@ -763,7 +721,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
               {reactionEmojis.map((emoji, index) => (
                 <button
                   key={index}
-                  onClick={() => addReaction(message.id, emoji)}
+                  onClick={() => addReaction(message, emoji)}
                   className="reaction-option"
                 >
                   {emoji}

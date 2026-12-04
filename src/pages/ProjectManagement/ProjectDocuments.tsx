@@ -13,7 +13,9 @@ import toast from 'react-hot-toast';
 
 // pdfjs-dist v5 (pulled in by react-pdf v10) only ships the ES-module worker (.mjs).
 // jsDelivr serves the npm package version directly; cdnjs does not host every pdfjs-dist release.
-pdfjs.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+// Served from our own origin: webpack emits the worker as a hashed asset next to the
+// bundle (react-pdf's webpack 5 setup), so the viewer no longer depends on jsDelivr.
+pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
 
 interface ProjectDocumentsProps {
   projectId: string;

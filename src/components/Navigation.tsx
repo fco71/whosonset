@@ -34,6 +34,7 @@ const Navigation: React.FC<NavigationProps> = ({ authUser, userSignOut }) => {
     const [isTeacherUser, setIsTeacherUser] = useState(false);
     const { t, i18n } = useTranslation();
     const activeLanguage = i18n.language.startsWith('es') ? 'es' : 'en';
+    const otherLanguage = activeLanguage === 'es' ? { code: 'en', label: 'EN' } : { code: 'es', label: 'ES' };
 
     const crewDestination = authUser ? '/crew' : '/crew-public';
 
@@ -214,7 +215,7 @@ const Navigation: React.FC<NavigationProps> = ({ authUser, userSignOut }) => {
                                 onClick={closeAllMenus}
                             >
                                 <div className="relative">
-                                    <div className="text-lg font-bold bg-gradient-to-r from-gray-900 via-gray-700 to-gray-900 bg-clip-text text-transparent tracking-tight whitespace-nowrap">
+                                    <div className="text-base sm:text-lg font-bold bg-gradient-to-r from-gray-900 via-gray-700 to-gray-900 bg-clip-text text-transparent tracking-tight whitespace-nowrap">
                                         My Film Jobs
                                     </div>
                                     <div className="absolute -inset-1 bg-gradient-to-r from-blue-600/10 to-purple-600/10 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 blur-sm -z-10"></div>
@@ -352,20 +353,22 @@ const Navigation: React.FC<NavigationProps> = ({ authUser, userSignOut }) => {
                                 <button
                                     onClick={() => setShowNotificationCenter(true)}
                                     className="relative ml-2 p-2 rounded-full hover:bg-gray-100 transition"
-                                    aria-label="Open notifications"
+                                    aria-label={t('nav.openNotifications', 'Open notifications')}
                                 >
                                     <Bell className="w-6 h-6 text-gray-700" />
                                     {unreadCount > 0 && (
                                         <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full px-1.5 py-0.5 shadow-lg">
-                                            {unreadCount}
+                                            {unreadCount > 99 ? '99+' : unreadCount}
                                         </span>
                                     )}
                                 </button>
                             )}
                         </div>
 
-                        {/* Right side actions */}
-                        <div className="flex items-center space-x-3">
+                        {/* Right side actions. On phones only the compact language toggle, the bell,
+                            the account button and the menu button stay here; Sign in / Sign up move
+                            into the menu panel so the menu button can never be pushed off-screen. */}
+                        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
                             <Link
                                 to="/blog"
                                 className={`hidden md:inline-flex xl:hidden px-3 py-2 rounded-lg font-medium text-sm transition-all duration-200 ${
@@ -378,7 +381,7 @@ const Navigation: React.FC<NavigationProps> = ({ authUser, userSignOut }) => {
                                 Blog
                             </Link>
                             {/* Language Switcher */}
-                            <div className="relative">
+                            <div className="relative hidden sm:block">
                                 <div
                                     className="flex items-center rounded-lg border border-gray-200 bg-white px-1 py-1"
                                     role="group"
@@ -404,13 +407,39 @@ const Navigation: React.FC<NavigationProps> = ({ authUser, userSignOut }) => {
                                     ))}
                                 </div>
                             </div>
+                            {/* Compact language toggle on phones: one button that switches to the other language */}
+                            <button
+                                type="button"
+                                onClick={() => handleLanguageChange(otherLanguage.code)}
+                                className="sm:hidden shrink-0 min-h-[2.25rem] min-w-[2.25rem] rounded-md border border-gray-200 bg-white px-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-300"
+                                aria-label={otherLanguage.code === 'es' ? 'Cambiar a español' : 'Switch to English'}
+                                lang={otherLanguage.code}
+                            >
+                                {otherLanguage.label}
+                            </button>
+                            {/* Bell for screens without the desktop nav (the desktop bell lives in the xl-only block) */}
+                            {authUser && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowNotificationCenter(true)}
+                                    className="xl:hidden relative shrink-0 p-1.5 sm:p-2 rounded-full hover:bg-gray-100 transition"
+                                    aria-label={t('nav.openNotifications', 'Open notifications')}
+                                >
+                                    <Bell className="w-6 h-6 text-gray-700" />
+                                    {unreadCount > 0 && (
+                                        <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full px-1.5 py-0.5 shadow-lg">
+                                            {unreadCount > 99 ? '99+' : unreadCount}
+                                        </span>
+                                    )}
+                                </button>
+                            )}
                             {authUser ? (
                                 <>
                                     {/* User Menu */}
-                                    <div className="relative">
+                                    <div className="relative shrink-0">
                                         <button 
                                             onClick={toggleUserMenu}
-                                            className="flex items-center space-x-2 px-3 py-2 rounded-lg bg-gray-100/80 hover:bg-gray-200/80 transition-all duration-200 group"
+                                            className="flex items-center gap-2 px-1.5 py-1.5 sm:px-3 sm:py-2 rounded-lg bg-gray-100/80 hover:bg-gray-200/80 transition-all duration-200 group"
                                             aria-label="Toggle account menu"
                                             aria-expanded={isUserMenuOpen}
                                             aria-controls="user-menu-dropdown"
@@ -421,14 +450,13 @@ const Navigation: React.FC<NavigationProps> = ({ authUser, userSignOut }) => {
                                             <span className="hidden sm:block text-sm font-medium text-gray-700 group-hover:text-gray-900">
                                                 {getUserDisplayName(authUser)}
                                             </span>
-                                            <ChevronDown size={16} className={`text-gray-500 transition-transform duration-200 ${isUserMenuOpen ? 'rotate-180' : ''}`} />
+                                            <ChevronDown size={16} className={`hidden sm:block text-gray-500 transition-transform duration-200 ${isUserMenuOpen ? 'rotate-180' : ''}`} />
                                         </button>
                                         
                                         {isUserMenuOpen && (
                                             <div id="user-menu-dropdown" className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-200/50 py-2 z-50 backdrop-blur-sm">
                                                 <div className="px-4 py-3 border-b border-gray-100">
-                                                    <p className="text-sm font-medium text-gray-900">{authUser.email}</p>
-                                                    <p className="text-xs text-gray-500 mt-1">Film Professional</p>
+                                                    <p className="text-sm font-medium text-gray-900 truncate">{authUser.email}</p>
                                                 </div>
                                                 
                                                 <div className="py-2">
@@ -502,7 +530,7 @@ const Navigation: React.FC<NavigationProps> = ({ authUser, userSignOut }) => {
                                     </div>
                                 </>
                             ) : (
-                                <div className="flex items-center space-x-3">
+                                <div className="hidden sm:flex items-center space-x-3">
                                     <Link 
                                         to="/login" 
                                         className="px-4 py-2 text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors"
@@ -526,10 +554,10 @@ const Navigation: React.FC<NavigationProps> = ({ authUser, userSignOut }) => {
                             )}
                             
                             {/* Mobile Menu Button */}
-                            <div className="xl:hidden">
+                            <div className="xl:hidden shrink-0">
                                 <button
                                     onClick={toggleMobileMenu}
-                                    className="p-2 rounded-lg text-gray-700 hover:text-gray-900 hover:bg-gray-100/80 transition-colors"
+                                    className="p-1.5 sm:p-2 rounded-lg text-gray-700 hover:text-gray-900 hover:bg-gray-100/80 transition-colors"
                                     aria-label="Toggle mobile menu"
                                     aria-expanded={isMobileMenuOpen}
                                     aria-controls="mobile-menu-panel"
@@ -546,7 +574,34 @@ const Navigation: React.FC<NavigationProps> = ({ authUser, userSignOut }) => {
             {isMobileMenuOpen && (
                 <div id="mobile-menu-panel" className="xl:hidden fixed top-16 left-0 right-0 bottom-0 bg-white z-50">
                     <div className="px-4 py-6 space-y-4 h-full overflow-y-auto">
-                        
+
+                        {/* Signed-out visitors see Sign up / Sign in first: on phones these
+                            buttons are not in the header bar */}
+                        {!authUser && (
+                            <div className="space-y-3 border-b border-gray-200 pb-4">
+                                <button
+                                    onClick={() => {
+                                        trackConversion('signup_cta_click', {
+                                            placement: 'nav_mobile',
+                                            destination: '/register',
+                                        });
+                                        closeAllMenus();
+                                        window.location.href = '/register';
+                                    }}
+                                    className="block w-full px-4 py-3 text-center bg-gradient-to-r from-blue-600 to-blue-700 text-white font-medium rounded-lg hover:from-blue-700 hover:to-blue-800 transition-all duration-200 shadow-sm"
+                                >
+                                    {t('nav.getStarted')}
+                                </button>
+                                <Link
+                                    to="/login"
+                                    className="block w-full px-4 py-3 text-center font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                                    onClick={closeAllMenus}
+                                >
+                                    {t('nav.signIn')}
+                                </Link>
+                            </div>
+                        )}
+
                         {/* Navigation Links */}
                         <div className="space-y-2">
                             {mobileTopLinks.map((link) => (
@@ -578,7 +633,7 @@ const Navigation: React.FC<NavigationProps> = ({ authUser, userSignOut }) => {
                             <>
                                 <div className="border-t border-gray-200 pt-4">
                                     <p className="px-4 text-xs font-medium text-gray-500 uppercase tracking-wider mb-3">
-                                        My Account
+                                        {t('nav.myAccount', 'My account')}
                                     </p>
                                     <div className="space-y-2">
                                         {authenticatedLinks.map((link) => (
@@ -623,48 +678,22 @@ const Navigation: React.FC<NavigationProps> = ({ authUser, userSignOut }) => {
                         )}
 
                         {/* Auth Actions */}
-                        <div className="border-t border-gray-200 pt-4 space-y-3">
-                            {!authUser ? (
-                                <>
-                                    <Link
-                                        to="/login"
-                                        className="block w-full px-4 py-3 text-center font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-                                        onClick={closeAllMenus}
-                                    >
-                                        {t('nav.signIn')}
-                                    </Link>
-                                    <button
-                                        onClick={() => {
-                                            trackConversion('signup_cta_click', {
-                                                placement: 'nav_mobile',
-                                                destination: '/register',
-                                            });
-                                            closeAllMenus();
-                                            window.location.href = '/register';
-                                        }}
-                                        className="block w-full px-4 py-3 text-center bg-gradient-to-r from-blue-600 to-blue-700 text-white font-medium rounded-lg hover:from-blue-700 hover:to-blue-800 transition-all duration-200 shadow-sm"
-                                    >
-                                        {t('nav.getStarted')}
-                                    </button>
-                                </>
-                            ) : (
-                                <>
-                                    <div className="px-4 py-3 bg-gray-50 rounded-lg">
-                                        <p className="text-sm font-medium text-gray-900">{authUser.email}</p>
-                                        <p className="text-xs text-gray-500 mt-1">Film Professional</p>
-                                    </div>
-                                    <button
-                                        onClick={() => {
-                                            userSignOut();
-                                            closeAllMenus();
-                                        }}
-                                        className="block w-full px-4 py-3 text-center font-medium text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                    >
-                                        {t('nav.signOut')}
-                                    </button>
-                                </>
-                            )}
-                        </div>
+                        {authUser && (
+                            <div className="border-t border-gray-200 pt-4 space-y-3">
+                                <div className="px-4 py-3 bg-gray-50 rounded-lg">
+                                    <p className="text-sm font-medium text-gray-900 truncate">{authUser.email}</p>
+                                </div>
+                                <button
+                                    onClick={() => {
+                                        userSignOut();
+                                        closeAllMenus();
+                                    }}
+                                    className="block w-full px-4 py-3 text-center font-medium text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                >
+                                    {t('nav.signOut')}
+                                </button>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

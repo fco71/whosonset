@@ -122,6 +122,56 @@ classes (10 active groups, 27 unique class-directory members across those two do
 index was required. Hosting deploys through the production Actions pipeline on the feature
 commit push.
 
+## Week 1 fixes from IMPROVEMENT_REVIEW_2026-12-03.md — ON DEV SITE 2026-12-03 (uncommitted; not in production)
+
+Deployed to https://my-film-jobs.web.app (dev hosting, same live backend) with `npm run build && npm run deploy:dev`: bundle `main.e37e303b.js`, pdf.js worker `9d7b5005635145ac8f9d.mjs` served as `text/javascript`; 404 page and 360 px header checked live. Functions were NOT deployed (the chat email link fix waits for push + the functions workflow).
+
+Plan and findings: `IMPROVEMENT_REVIEW_2026-12-03.md` (repo root). Verified locally: `tsc` clean (app +
+functions), vitest 137/137, production webpack build OK, header/404/contact checked in the browser at
+320–1024 px in EN and ES. No Firestore rules or data were touched.
+
+Done in code:
+- **A1 `screenplaySessions` loop (F14):** ScreenplayViewer no longer creates/updates `screenplaySessions`
+  docs (fake presence state, effects and "Active Users" UI removed). The viewer opened ~350K session
+  docs/month during the August cohort.
+- **A2 phone header (F24):** menu button stays on screen at 320 px; Sign in / Sign up move to the top of
+  the menu panel below `sm`; one-button EN/ES toggle on phones; **new: a bell below `xl`** (before, the
+  only bell lived in the xl-only nav, so phone/tablet users had no way to see notifications or accept
+  group invites). Dropped the hard-coded "Film Professional" subtitle; "My account" localized.
+- **B1 tagging (F56/F15):** picker defaults to Cast (or the last category used, in localStorage) instead
+  of the hidden legacy `character`; tag text is prefilled from the PDF selection; picker ordered by real
+  usage with a "More categories" group. Reports/CSV/scenes panel map legacy `character/costume/makeup`
+  to `cast_member/wardrobe/makeup_hair` (`src/components/Collaboration/tagTypes.ts`); no data migration.
+- **A4 chat (F27–F29):** read receipts, reactions and delete-message never saved (they scanned ALL
+  `conversations`, which the rules reject). Messages now carry `conversationId` from the listener and
+  writes go straight to `conversations/{id}/messages/{msgId}` (read receipts batched). Removed the
+  client-side chat email (the `notifyNewMessage` trigger already emails, so each message sent two).
+  Server email link → `/chat?user=<senderId>` (was the nonexistent `/messages`).
+- **A5 (F20/F35):** `NotFoundPage` for unknown URLs and `RouteErrorPage` as route `errorElement`
+  (inside the layout via a pathless route; stale-chunk errors reload once via `utilities/staleChunk`).
+- **B7b (F61):** Groups "Tasks" tab removed; `?tab=tasks` falls back to Groups. `CollaborativeTasksHub`
+  stays (ProjectDashboard uses it).
+- **B10 (F51):** pdf.js worker served from our origin (`new URL('pdfjs-dist/build/pdf.worker.min.mjs',
+  import.meta.url)`), not jsDelivr. Dev server serves it as `text/javascript`; confirm on the dev site
+  that a PDF opens.
+- **G4 (F52):** unused `html2pdf` require removed from ResumeView; EditCrewProfile loads it on click.
+- **New F82:** `/contact` form faked success (1 s timeout, nothing sent). It now opens the visitor's
+  email app addressed to iam@myfilmjobs.com; page localized EN/ES; removed the unverifiable
+  "respond within 24 hours" / "Mon–Fri 9–6" claims.
+
+Pending (needs Francisco):
+- Deploy: hosting via push to `main`; **functions** (only `notifyNewMessage` link changed) via the manual
+  `Deploy Firebase Functions` workflow after the push.
+- **A1 cleanup ⚠️:** TTL policy on `screenplaySessions.createdAt` to delete the ~636K junk docs, then
+  `screenplaySessions` rules → `allow read, write: if false` (dry-run first). Only after this client
+  is live everywhere.
+- **F-6 test endpoints:** not removed. The functions workflow runs `--non-interactive` without
+  `--force`, so deleting the exports aborts the next functions deploy unless someone first runs
+  `firebase functions:delete testUserData testFollowRequestNotification --project my-film-jobs`.
+- Dev-site checks that need a signed-in account: open a PDF (worker + no `screenplaySessions` writes in
+  the Network tab), tag a selection (prefill + Cast default), chat between two QA accounts (one email,
+  read state, reactions, delete), CV download on Edit Profile.
+
 ## Crew, cast and project collaboration — LIVE IN PRODUCTION (2026-12-03, last release `6fd7a321`)
 
 Goal (Francisco): crew up a film through My Film Jobs, and make project collaboration reliable — including people who aren't on the site yet.

@@ -59,6 +59,8 @@ const DirectoryLandingPage = lazyWithReload(() => import('./pages/DirectoryLandi
 
 // Import the main App component that will handle the layout
 import App from './App';
+import NotFoundPage from './pages/NotFoundPage';
+import RouteErrorPage from './components/RouteErrorPage';
 import { lazyWithReload } from './utilities/staleChunk';
 
 export function createAppRouter() {
@@ -66,371 +68,381 @@ export function createAppRouter() {
     {
       path: '/',
       element: <App />,
+      // Fallback if App itself fails to render.
+      errorElement: <RouteErrorPage />,
       children: [
-        { index: true, element: <HomePage /> },
-        { 
-          path: 'about', 
-          element: <AboutPage />
-        },
         {
-          path: 'blog',
-          element: <BlogPage />
+          // Pathless layout route: errors in any page render inside App (header and
+          // footer stay), instead of React Router's raw error screen.
+          errorElement: <RouteErrorPage />,
+          children: [
+            { index: true, element: <HomePage /> },
+            { 
+              path: 'about', 
+              element: <AboutPage />
+            },
+            {
+              path: 'blog',
+              element: <BlogPage />
+            },
+            {
+              path: 'blog/page/:pageNumber',
+              element: <BlogPage />
+            },
+            {
+              path: 'blog/:postId',
+              element: <BlogPostPage />
+            },
+            {
+              path: 'directorio',
+              element: <DirectoryHubPage lang="es" />
+            },
+            {
+              path: 'directorio/:categorySlug/:regionSlug',
+              element: <DirectoryLandingPage lang="es" />
+            },
+            {
+              path: 'directory',
+              element: <DirectoryHubPage lang="en" />
+            },
+            {
+              path: 'directory/:categorySlug/:regionSlug',
+              element: <DirectoryLandingPage lang="en" />
+            },
+            { 
+              path: 'crew', 
+              element: (
+                <ProtectedRoute>
+                  <ProducerView />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'crew-public', 
+              element: <PublicCrewPage />
+            },
+            { 
+              path: 'projects', 
+              element: (
+                <ProtectedRoute>
+                  <ProjectsPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'projects/create', 
+              element: (
+                <ProtectedRoute>
+                  <AddProject />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'projects/:projectId', 
+              element: (
+                <ProtectedRoute>
+                  <ProjectDetailPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'projects/:projectId/manage', 
+              element: (
+                <ProtectedRoute>
+                  <ProjectDashboard />
+                </ProtectedRoute>
+              ) 
+            },
+            {
+              // Teacher-only page that lists students who selected this user as
+              // their teacher. The page itself enforces the access check (shows
+              // "you're not a teacher" empty state for non-teacher users), so it
+              // only needs the standard auth guard here.
+              path: 'my-students',
+              element: (
+                <ProtectedRoute>
+                  <MyStudentsPage />
+                </ProtectedRoute>
+              )
+            },
+            {
+              path: 'login',
+              element: (
+                <PublicRoute>
+                  <LoginPage />
+                </PublicRoute>
+              ) 
+            },
+            { 
+              path: 'register', 
+              element: (
+                <PublicRoute>
+                  <RegisterPage />
+                </PublicRoute>
+              ) 
+            },
+            { 
+              path: 'verify-email', 
+              element: (
+                <ProtectedRoute>
+                  <EmailVerificationPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'forgot-password', 
+              element: (
+                <PublicRoute>
+                  <ForgotPasswordPage />
+                </PublicRoute>
+              ) 
+            },
+            { 
+              path: 'reset-password', 
+              element: (
+                <PublicRoute>
+                  <ResetPasswordPage />
+                </PublicRoute>
+              ) 
+            },
+            { 
+              path: 'my-projects', 
+              element: (
+                <ProtectedRoute>
+                  <MyProjectsPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'saved-crew', 
+              element: (
+                <ProtectedRoute>
+                  <SavedCrewProfilesPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'saved-projects', 
+              element: (
+                <ProtectedRoute>
+                  <SavedProjectsPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'collections', 
+              element: (
+                <ProtectedRoute>
+                  <CollectionsHubPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'social', 
+              element: (
+                <ProtectedRoute>
+                  <SocialPage />
+                </ProtectedRoute>
+              ) 
+            },
+            {
+              path: 'social/requests',
+              element: (
+                <ProtectedRoute>
+                  <Navigate to="/social?tab=requests" replace />
+                </ProtectedRoute>
+              )
+            },
+            {
+              path: 'social/profile/:userId',
+              element: (
+                <ProtectedRoute>
+                  <Navigate to="/social?tab=connections" replace />
+                </ProtectedRoute>
+              )
+            },
+            { 
+              path: 'chat', 
+              element: (
+                <ProtectedRoute>
+                  <ChatPage />
+                </ProtectedRoute>
+              ) 
+            },
+            {
+              path: 'collaboration',
+              element: (
+                <ProtectedRoute>
+                  <CollaborationPage />
+                </ProtectedRoute>
+              )
+            },
+            {
+              path: 'collaboration/class/:classId',
+              element: (
+                <ProtectedRoute>
+                  <ClassDetailPage />
+                </ProtectedRoute>
+              )
+            },
+            {
+              path: 'collaboration/:workspaceId',
+              element: (
+                <ProtectedRoute>
+                  <WorkspaceDetailPage />
+                </ProtectedRoute>
+              )
+            },
+            { 
+              path: 'settings', 
+              element: (
+                <ProtectedRoute>
+                  <SettingsPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'edit-profile', 
+              element: (
+                <ProtectedRoute>
+                  <EditProfilePage />
+                </ProtectedRoute>
+              ) 
+            },
+            { path: 'resume/:uid', element: <PublicResumePage /> },
+            { 
+              path: 'jobs', 
+              element: <JobsPage />
+            },
+            { 
+              path: 'jobs/:jobId', 
+              element: <JobDetailPage />
+            },
+            { 
+              path: 'jobs/:jobId/apply', 
+              element: (
+                <ProtectedRoute>
+                  <JobApplicationForm />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'applications', 
+              element: (
+                <ProtectedRoute>
+                  <JobApplicationDashboard />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'applications/:applicationId', 
+              element: (
+                <ProtectedRoute>
+                  <ApplicationDetailPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'applications/:applicationId/edit', 
+              element: (
+                <ProtectedRoute>
+                  <EditJobApplication />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'applications/:applicationId/success', 
+              element: (
+                <ProtectedRoute>
+                  <ApplicationSuccessPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'jobs/posted', 
+              element: (
+                <ProtectedRoute>
+                  <JobPosterDashboard />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'jobs/:jobId/applications', 
+              element: (
+                <ProtectedRoute>
+                  <JobApplicantsPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'post-job', 
+              element: (
+                <ProtectedRoute>
+                  <PostJobPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'jobs/applied', 
+              element: (
+                <ProtectedRoute>
+                  <AppliedJobsPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'jobs/saved', 
+              element: (
+                <ProtectedRoute>
+                  <SavedJobsPage />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'applications/dashboard', 
+              element: (
+                <ProtectedRoute>
+                  <ApplicationDashboard />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'applications/analytics', 
+              element: (
+                <ProtectedRoute>
+                  <ApplicationAnalytics />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'jobs/analytics', 
+              element: (
+                <ProtectedRoute>
+                  <JobPosterAnalytics />
+                </ProtectedRoute>
+              ) 
+            },
+            { 
+              path: 'privacy-policy', 
+              element: <PrivacyPolicyPage />
+            },
+            { 
+              path: 'terms-of-service', 
+              element: <TermsOfServicePage />
+            },
+            { 
+              path: 'contact', 
+              element: <ContactPage />
+            },
+            ...(process.env.NODE_ENV === 'development' ? [
+              { path: 'debug-jobs', element: <DebugJobsPage /> },
+              { path: 'email-test', element: <SimpleEmailTestPage /> },
+              { path: 'email-integration-test', element: <EmailIntegrationTestPage /> },
+              { path: 'password-reset-test', element: <PasswordResetTestPage /> },
+            ] : []),
+            { path: '*', element: <NotFoundPage /> },
+          ],
         },
-        {
-          path: 'blog/page/:pageNumber',
-          element: <BlogPage />
-        },
-        {
-          path: 'blog/:postId',
-          element: <BlogPostPage />
-        },
-        {
-          path: 'directorio',
-          element: <DirectoryHubPage lang="es" />
-        },
-        {
-          path: 'directorio/:categorySlug/:regionSlug',
-          element: <DirectoryLandingPage lang="es" />
-        },
-        {
-          path: 'directory',
-          element: <DirectoryHubPage lang="en" />
-        },
-        {
-          path: 'directory/:categorySlug/:regionSlug',
-          element: <DirectoryLandingPage lang="en" />
-        },
-        { 
-          path: 'crew', 
-          element: (
-            <ProtectedRoute>
-              <ProducerView />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'crew-public', 
-          element: <PublicCrewPage />
-        },
-        { 
-          path: 'projects', 
-          element: (
-            <ProtectedRoute>
-              <ProjectsPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'projects/create', 
-          element: (
-            <ProtectedRoute>
-              <AddProject />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'projects/:projectId', 
-          element: (
-            <ProtectedRoute>
-              <ProjectDetailPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'projects/:projectId/manage', 
-          element: (
-            <ProtectedRoute>
-              <ProjectDashboard />
-            </ProtectedRoute>
-          ) 
-        },
-        {
-          // Teacher-only page that lists students who selected this user as
-          // their teacher. The page itself enforces the access check (shows
-          // "you're not a teacher" empty state for non-teacher users), so it
-          // only needs the standard auth guard here.
-          path: 'my-students',
-          element: (
-            <ProtectedRoute>
-              <MyStudentsPage />
-            </ProtectedRoute>
-          )
-        },
-        {
-          path: 'login',
-          element: (
-            <PublicRoute>
-              <LoginPage />
-            </PublicRoute>
-          ) 
-        },
-        { 
-          path: 'register', 
-          element: (
-            <PublicRoute>
-              <RegisterPage />
-            </PublicRoute>
-          ) 
-        },
-        { 
-          path: 'verify-email', 
-          element: (
-            <ProtectedRoute>
-              <EmailVerificationPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'forgot-password', 
-          element: (
-            <PublicRoute>
-              <ForgotPasswordPage />
-            </PublicRoute>
-          ) 
-        },
-        { 
-          path: 'reset-password', 
-          element: (
-            <PublicRoute>
-              <ResetPasswordPage />
-            </PublicRoute>
-          ) 
-        },
-        { 
-          path: 'my-projects', 
-          element: (
-            <ProtectedRoute>
-              <MyProjectsPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'saved-crew', 
-          element: (
-            <ProtectedRoute>
-              <SavedCrewProfilesPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'saved-projects', 
-          element: (
-            <ProtectedRoute>
-              <SavedProjectsPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'collections', 
-          element: (
-            <ProtectedRoute>
-              <CollectionsHubPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'social', 
-          element: (
-            <ProtectedRoute>
-              <SocialPage />
-            </ProtectedRoute>
-          ) 
-        },
-        {
-          path: 'social/requests',
-          element: (
-            <ProtectedRoute>
-              <Navigate to="/social?tab=requests" replace />
-            </ProtectedRoute>
-          )
-        },
-        {
-          path: 'social/profile/:userId',
-          element: (
-            <ProtectedRoute>
-              <Navigate to="/social?tab=connections" replace />
-            </ProtectedRoute>
-          )
-        },
-        { 
-          path: 'chat', 
-          element: (
-            <ProtectedRoute>
-              <ChatPage />
-            </ProtectedRoute>
-          ) 
-        },
-        {
-          path: 'collaboration',
-          element: (
-            <ProtectedRoute>
-              <CollaborationPage />
-            </ProtectedRoute>
-          )
-        },
-        {
-          path: 'collaboration/class/:classId',
-          element: (
-            <ProtectedRoute>
-              <ClassDetailPage />
-            </ProtectedRoute>
-          )
-        },
-        {
-          path: 'collaboration/:workspaceId',
-          element: (
-            <ProtectedRoute>
-              <WorkspaceDetailPage />
-            </ProtectedRoute>
-          )
-        },
-        { 
-          path: 'settings', 
-          element: (
-            <ProtectedRoute>
-              <SettingsPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'edit-profile', 
-          element: (
-            <ProtectedRoute>
-              <EditProfilePage />
-            </ProtectedRoute>
-          ) 
-        },
-        { path: 'resume/:uid', element: <PublicResumePage /> },
-        { 
-          path: 'jobs', 
-          element: <JobsPage />
-        },
-        { 
-          path: 'jobs/:jobId', 
-          element: <JobDetailPage />
-        },
-        { 
-          path: 'jobs/:jobId/apply', 
-          element: (
-            <ProtectedRoute>
-              <JobApplicationForm />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'applications', 
-          element: (
-            <ProtectedRoute>
-              <JobApplicationDashboard />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'applications/:applicationId', 
-          element: (
-            <ProtectedRoute>
-              <ApplicationDetailPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'applications/:applicationId/edit', 
-          element: (
-            <ProtectedRoute>
-              <EditJobApplication />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'applications/:applicationId/success', 
-          element: (
-            <ProtectedRoute>
-              <ApplicationSuccessPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'jobs/posted', 
-          element: (
-            <ProtectedRoute>
-              <JobPosterDashboard />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'jobs/:jobId/applications', 
-          element: (
-            <ProtectedRoute>
-              <JobApplicantsPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'post-job', 
-          element: (
-            <ProtectedRoute>
-              <PostJobPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'jobs/applied', 
-          element: (
-            <ProtectedRoute>
-              <AppliedJobsPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'jobs/saved', 
-          element: (
-            <ProtectedRoute>
-              <SavedJobsPage />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'applications/dashboard', 
-          element: (
-            <ProtectedRoute>
-              <ApplicationDashboard />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'applications/analytics', 
-          element: (
-            <ProtectedRoute>
-              <ApplicationAnalytics />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'jobs/analytics', 
-          element: (
-            <ProtectedRoute>
-              <JobPosterAnalytics />
-            </ProtectedRoute>
-          ) 
-        },
-        { 
-          path: 'privacy-policy', 
-          element: <PrivacyPolicyPage />
-        },
-        { 
-          path: 'terms-of-service', 
-          element: <TermsOfServicePage />
-        },
-        { 
-          path: 'contact', 
-          element: <ContactPage />
-        },
-        ...(process.env.NODE_ENV === 'development' ? [
-          { path: 'debug-jobs', element: <DebugJobsPage /> },
-          { path: 'email-test', element: <SimpleEmailTestPage /> },
-          { path: 'email-integration-test', element: <EmailIntegrationTestPage /> },
-          { path: 'password-reset-test', element: <PasswordResetTestPage /> },
-        ] : []),
       ],
     },
   ]);

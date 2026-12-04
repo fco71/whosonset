@@ -28,7 +28,9 @@
     "chat": "Chat",
     "profile": "Profile",
     "logout": "Logout",
-    "myStudents": "My Students"
+    "myStudents": "My Students",
+    "openNotifications": "Open notifications",
+    "myAccount": "My account"
   },
   "notificationSettings": {
     "title": "Notification Settings",
@@ -1775,6 +1777,8 @@
       "save": "Save",
       "enterAnnotation": "Enter your annotation...",
       "enterTag": "Enter tag content...",
+      "tagCategory": "Category",
+      "moreCategories": "More categories",
       "writeReply": "Write a reply..."
     },
     "navigation": {
@@ -2040,6 +2044,7 @@
       "residences": "residences"
     },
     "builder": {
+      "pdfLoadError": "Could not prepare the PDF. Check your connection and try again.",
       "title": "Resume Builder",
       "description": "Easily create, update, and download your professional film industry resume. Showcase your experience, skills, and projects to producers and collaborators.",
       "edit": "Edit",
@@ -2494,5 +2499,58 @@
       "chosen": "{{name}} now holds {{title}}. Invite them when you're ready."
     },
     "linkAccountHint": "Say which site account this person is, even if the name differs (Jane Doe → Jane Doe Smith)."
+  },
+  "notFoundPage": {
+    "title": "Page not found",
+    "body": "The link may be old or mistyped.",
+    "home": "Home",
+    "crew": "Crew directory",
+    "collaboration": "Groups and scripts",
+    "blog": "Blog",
+    "linksLabel": "Where to go next"
+  },
+  "routeError": {
+    "title": "Something went wrong",
+    "body": "This page could not be shown. Reloading usually fixes it.",
+    "updatedTitle": "The site was just updated",
+    "updatedBody": "Reload the page to get the latest version.",
+    "reload": "Reload page",
+    "home": "Go home"
+  },
+  "contactPage": {
+    "back": "Back to My Film Jobs",
+    "title": "Contact us",
+    "subtitle": "Questions, problems or ideas: write to us.",
+    "infoTitle": "Get in touch",
+    "emailTitle": "Email",
+    "topicsTitle": "What you can write about",
+    "topicsBody": "Account help, technical problems, partnerships, classes and feedback.",
+    "faqTitle": "Frequently asked questions",
+    "faqPasswordQ": "How do I reset my password?",
+    "faqPasswordA": "Use the \"Forgot password\" link on the sign-in page.",
+    "faqProfileQ": "How do I update my profile?",
+    "faqProfileA": "Open your profile and choose \"Edit profile\".",
+    "faqDeleteQ": "How do I delete my account?",
+    "faqDeleteA": "Go to Settings and choose \"Delete account\", or write to us and we will help.",
+    "formTitle": "Send us a message",
+    "formHint": "This opens your email app with your message ready to send to {{email}}.",
+    "opened": "Your email app should open with the message ready. Press send there. If nothing opened, write to {{email}}.",
+    "name": "Name",
+    "namePlaceholder": "Your full name",
+    "email": "Email",
+    "emailPlaceholder": "you@example.com",
+    "subject": "Subject",
+    "subjectPlaceholder": "Choose a subject",
+    "subjects": {
+      "general": "General question",
+      "technical": "Technical support",
+      "account": "Account help",
+      "business": "Partnership",
+      "feedback": "Feedback",
+      "other": "Other"
+    },
+    "message": "Message",
+    "messagePlaceholder": "How can we help?",
+    "submit": "Write the email"
   }
 }
