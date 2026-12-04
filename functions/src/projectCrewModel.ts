@@ -10,6 +10,7 @@ export interface PersonLike {
   linkState?: unknown;
   linkedUid?: unknown;
   invitedUid?: unknown;
+  confirmed?: unknown; // producer confirmed them (booked) even without a site account
 }
 
 export interface PositionLike {
@@ -22,6 +23,7 @@ export interface PositionLike {
   assigneeState?: unknown;
   assigneeUid?: unknown;
   assigneeName?: unknown;
+  assigneeConfirmed?: unknown;
 }
 
 export interface Credit {
@@ -31,12 +33,16 @@ export interface Credit {
   title: string;
   order: number;
   pending?: boolean;
+  // Confirmed by the producer but not on the site: credited by name, no profile link.
+  name?: string;
+  confirmed?: boolean;
 }
 
 export interface AssigneeFields {
   assigneeName: string | null;
   assigneeState: LinkState | null;
   assigneeUid: string | null;
+  assigneeConfirmed: boolean;
 }
 
 const LINK_STATES: LinkState[] = ["unlinked", "invited", "linked", "declined"];
@@ -56,20 +62,22 @@ export function asLinkState(value: unknown): LinkState {
 // The denormalized assignee fields a position carries so crew members (who cannot read
 // people docs) can render the crew sheet. Only linked people expose their uid.
 export function assigneeFieldsFor(person: PersonLike | null): AssigneeFields {
-  if (!person) return { assigneeName: null, assigneeState: null, assigneeUid: null };
+  if (!person) return { assigneeName: null, assigneeState: null, assigneeUid: null, assigneeConfirmed: false };
   const state = asLinkState(person.linkState);
   const linkedUid = str(person.linkedUid);
   return {
     assigneeName: str(person.name) || null,
     assigneeState: state,
-    assigneeUid: state === "linked" && linkedUid ? linkedUid : null
+    assigneeUid: state === "linked" && linkedUid ? linkedUid : null,
+    assigneeConfirmed: person.confirmed === true
   };
 }
 
 export function assigneeFieldsEqual(position: PositionLike, fields: AssigneeFields): boolean {
   return (position.assigneeState ?? null) === fields.assigneeState &&
     (position.assigneeUid ?? null) === fields.assigneeUid &&
-    (position.assigneeName ?? null) === fields.assigneeName;
+    (position.assigneeName ?? null) === fields.assigneeName &&
+    (position.assigneeConfirmed === true) === fields.assigneeConfirmed;
 }
 
 // crewMemberIds = everyone linked through the new model, plus still-active legacy
@@ -95,8 +103,9 @@ export function computeCrewMemberIds(
   return Array.from(ids).sort();
 }
 
-// Public credits: linked (accepted) people with their uid, and assigned-but-unconfirmed
-// positions as "pending" WITHOUT any name or uid. Placeholder names never go public.
+// Public credits: linked (accepted) people with their uid; people the producer marked
+// Confirmed (booked, no site account) by name only; everyone else assigned as "pending"
+// WITHOUT any name or uid. Other placeholder names never go public.
 export function computeCredits(positions: PositionLike[]): Credit[] {
   return positions
     // Declined people are not "pending": their position drops off the public list.
@@ -110,7 +119,13 @@ export function computeCredits(positions: PositionLike[]): Credit[] {
         title: str(position.title),
         order: typeof position.order === "number" && Number.isFinite(position.order) ? position.order : 0
       };
-      if (!linked) credit.pending = true;
+      const confirmedName = !linked && position.assigneeConfirmed === true ? str(position.assigneeName) : "";
+      if (confirmedName) {
+        credit.name = confirmedName;
+        credit.confirmed = true;
+      } else if (!linked) {
+        credit.pending = true;
+      }
       return credit;
     })
     .sort((a, b) => (a.kind === b.kind ? a.order - b.order : a.kind === "crew" ? -1 : 1));
@@ -269,7 +284,7 @@ export interface ContactRow {
   name: string;
   email: string;
   phone: string;
-  status: "on_crew" | "invited" | "not_invited" | "open";
+  status: "on_crew" | "confirmed" | "invited" | "not_invited" | "open";
   order: number;
 }
 
@@ -277,6 +292,7 @@ export function contactStatusOf(position: PositionLike): ContactRow["status"] {
   if (!position.assigneeId) return "open";
   const state = str(position.assigneeState);
   if (state === "linked") return "on_crew";
+  if (position.assigneeConfirmed === true && state !== "declined") return "confirmed";
   if (state === "invited") return "invited";
   return "not_invited";
 }

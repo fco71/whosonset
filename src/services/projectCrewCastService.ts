@@ -38,6 +38,7 @@ export interface ProjectPerson {
   lastInviteEmailAt?: { toDate(): Date } | null;
   editorOnAccept?: boolean; // owner pre-marked: becomes editor when they accept (server-written)
   createdBy?: string;
+  confirmed?: boolean; // producer confirmed them (booked) even if they never join the site
 }
 
 export interface ProjectPosition {
@@ -51,6 +52,7 @@ export interface ProjectPosition {
   assigneeName?: string | null;
   assigneeState?: LinkState | null;
   assigneeUid?: string | null;
+  assigneeConfirmed?: boolean;
 }
 
 export interface ProjectCredit {
@@ -60,6 +62,9 @@ export interface ProjectCredit {
   department: string;
   title: string;
   order: number;
+  // Confirmed by the producer, no site account: credited by name only.
+  name?: string;
+  confirmed?: boolean;
 }
 
 export interface ProjectInvite {
@@ -153,7 +158,7 @@ export interface ContactRow {
   name: string;
   email: string;
   phone: string;
-  status: 'on_crew' | 'invited' | 'not_invited' | 'open';
+  status: 'on_crew' | 'confirmed' | 'invited' | 'not_invited' | 'open';
   order: number;
 }
 const contactSheetCallable = httpsCallable<{ projectId: string }, { projectName: string; rows: ContactRow[] }>(
@@ -251,6 +256,11 @@ export async function addPerson(projectId: string, ownerUid: string, input: Pers
     updatedAt: serverTimestamp()
   });
   return ref.id;
+}
+
+// Producer marks someone confirmed (booked) whether or not they ever use the site.
+export async function setPersonConfirmed(projectId: string, personId: string, confirmed: boolean): Promise<void> {
+  await updateDoc(doc(peopleCol(projectId), personId), { confirmed, updatedAt: serverTimestamp() });
 }
 
 export async function updatePerson(projectId: string, personId: string, input: PersonInput): Promise<void> {

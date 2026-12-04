@@ -37,7 +37,8 @@ import {
   updatePosition,
   CAST_DEPARTMENT_KEY,
   departmentKeyOf,
-  setDepartmentHead
+  setDepartmentHead,
+  setPersonConfirmed
 } from '../../services/projectCrewCastService';
 import ContactSheetDialog from './ContactSheetDialog';
 import { CrewSearchResult, fetchCrewProfilesByIds, searchCrewProfiles } from '../Collaboration/crewSearch';
@@ -74,7 +75,7 @@ const initialsOf = (name: string) =>
   name.split(/\s+/).map(part => part.match(/[\p{L}\p{N}]/u)?.[0] || '').filter(Boolean)
     .slice(0, 2).join('').toUpperCase() || '?';
 
-export const CrewAvatar: React.FC<{ name?: string | null; state: DisplayState; photo?: string; size?: 'sm' | 'md' }> = ({ name, state, photo, size = 'md' }) => {
+export const CrewAvatar: React.FC<{ name?: string | null; state: DisplayState; photo?: string; size?: 'sm' | 'md'; confirmed?: boolean }> = ({ name, state, photo, size = 'md', confirmed }) => {
   const dims = size === 'sm' ? 'w-7 h-7 text-xs' : 'w-10 h-10 text-sm';
   const base = `relative flex-none ${dims} rounded-full flex items-center justify-center font-medium`;
   if (state === 'open') {
@@ -83,6 +84,10 @@ export const CrewAvatar: React.FC<{ name?: string | null; state: DisplayState; p
         <UserPlus className="w-4 h-4" />
       </div>
     );
+  }
+  // Confirmed by the producer but not on the site: full color, no "on crew" dot.
+  if (confirmed && state !== 'linked' && state !== 'declined') {
+    return <div className={base} style={avatarStyle(name)} aria-hidden="true">{initialsOf(name || '')}</div>;
   }
   if (state === 'linked') {
     return (
@@ -107,9 +112,16 @@ export const CrewAvatar: React.FC<{ name?: string | null; state: DisplayState; p
   );
 };
 
-const StatePill: React.FC<{ state: DisplayState; matched?: boolean; byEmail?: boolean; member?: boolean }> = ({ state, matched, byEmail, member }) => {
+const StatePill: React.FC<{ state: DisplayState; matched?: boolean; byEmail?: boolean; member?: boolean; confirmed?: boolean }> = ({ state, matched, byEmail, member, confirmed }) => {
   const { t } = useTranslation();
   if (state === 'open') return null;
+  if (confirmed && state !== 'linked' && state !== 'declined') {
+    return (
+      <span className="text-xs px-2 py-0.5 rounded bg-emerald-50 text-emerald-800" title={t('projectCrew.state.confirmedHint')}>
+        {t(state === 'invited' ? 'projectCrew.state.confirmedInvited' : 'projectCrew.state.confirmed')}
+      </span>
+    );
+  }
   if (matched && (state === 'unlinked' || state === 'declined')) {
     return <span className="text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700">{t('projectCrew.state.justJoined')}</span>;
   }
@@ -929,7 +941,7 @@ const DepartmentFilter: React.FC<{
 
 // The crew as anyone sees it: confirmed people by name, unconfirmed roles as pending,
 // grouped by department, with a filter to focus on one department.
-export interface DirectoryEntry { key: string; uid?: string; name?: string; photo?: string; title: string; department: string; kind: PositionKind; pending?: boolean; order: number }
+export interface DirectoryEntry { key: string; uid?: string; name?: string; photo?: string; title: string; department: string; kind: PositionKind; pending?: boolean; confirmed?: boolean; order: number }
 export const CrewDirectory: React.FC<{ entries: DirectoryEntry[] }> = ({ entries }) => {
   const { t } = useTranslation();
   const [filter, setFilter] = useState('');
@@ -956,7 +968,9 @@ export const CrewDirectory: React.FC<{ entries: DirectoryEntry[] }> = ({ entries
             <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
               {g.items.map(e => (
                 <li key={e.key} className="flex items-center gap-3 rounded-lg border border-gray-100 bg-gray-50/60 px-3 py-2.5">
-                  {e.pending ? <CrewAvatar name="" state="unlinked" /> : <CrewAvatar name={e.name} state="linked" photo={e.photo} />}
+                  {e.pending ? <CrewAvatar name="" state="unlinked" />
+                    : e.confirmed ? <CrewAvatar name={e.name} state="unlinked" confirmed />
+                    : <CrewAvatar name={e.name} state="linked" photo={e.photo} />}
                   <div className="min-w-0">
                     {e.pending ? (
                       <p className="text-sm text-gray-500 italic">{t('projectCrew.pendingConfirmation')}</p>
@@ -1236,14 +1250,18 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
   // --- The crew as anyone sees it (public credits) ---
   // Accepted people by name; assigned-but-unconfirmed roles only as "pending confirmation".
   const directoryEntries: DirectoryEntry[] = (project.credits || [])
-    .filter(c => c.pending || profiles[c.uid]?.name)
-    .map((c, i) => ({
-      key: `${c.uid || 'pending'}-${c.title}-${i}`,
-      uid: c.pending ? undefined : c.uid,
-      name: c.pending ? undefined : profiles[c.uid]?.name,
-      photo: c.pending ? undefined : profiles[c.uid]?.avatar,
-      title: c.title, department: c.department, kind: c.kind, pending: !!c.pending, order: c.order
-    }));
+    .filter(c => c.pending || (c.confirmed && c.name) || profiles[c.uid]?.name)
+    .map((c, i) => {
+      const confirmedOffSite = !!c.confirmed && !c.uid && !!c.name;
+      return {
+        key: `${c.uid || (confirmedOffSite ? 'confirmed' : 'pending')}-${c.title}-${i}`,
+        uid: c.pending || confirmedOffSite ? undefined : c.uid,
+        name: confirmedOffSite ? c.name : c.pending ? undefined : profiles[c.uid]?.name,
+        photo: c.pending || confirmedOffSite ? undefined : profiles[c.uid]?.avatar,
+        title: c.title, department: c.department, kind: c.kind, pending: !!c.pending && !confirmedOffSite,
+        confirmed: confirmedOffSite, order: c.order
+      };
+    });
   const myPosition = uid ? positions.find(p => p.assigneeUid === uid && p.assigneeId) : undefined;
 
   if (!canSeeSheet || (!canManageAny)) {
@@ -1318,6 +1336,14 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
       items.push({ label: t('projectCrew.actions.withdraw'), onSelect: () => run(() => cancelInvite(project.id, person.id), 'projectCrew.errors.saveFailed') });
     }
     if (state !== 'linked' && mayEditPerson) {
+      items.push({
+        label: t('projectCrew.actions.confirmedToggle'), checked: !!person.confirmed,
+        onSelect: () => {
+          if (person.confirmed || window.confirm(t('projectCrew.confirmConfirmed', { name: person.name }))) {
+            run(() => setPersonConfirmed(project.id, person.id, !person.confirmed), 'projectCrew.errors.saveFailed');
+          }
+        }
+      });
       items.push({
         label: t(person.invitedUid || person.candidateUid ? 'projectCrew.actions.changeAccount' : 'projectCrew.actions.linkAccount'),
         onSelect: () => setMode({ type: 'invite', id: person.id, at, link: true })
@@ -1409,7 +1435,7 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
     return (
       <li key={position.id} className="py-2.5">
         <div className="flex items-center gap-3">
-          <CrewAvatar name={name} state={state} photo={profile?.avatar} />
+          <CrewAvatar name={name} state={state} photo={profile?.avatar} confirmed={!!position.assigneeConfirmed} />
           <div className="flex-1 min-w-0">
             {state === 'open' ? (
               <p className="text-sm text-gray-400">{t('projectCrew.state.open')}</p>
@@ -1438,7 +1464,8 @@ const ProjectCrewCast: React.FC<ProjectCrewCastProps> = ({ project, onAccessChan
           {person?.editorOnAccept && state !== 'linked' && (
             <span className="text-xs px-2 py-0.5 rounded bg-violet-50 text-violet-800">{t('projectCrew.role.editorOnAccept')}</span>
           )}
-          <StatePill state={state} matched={!!person?.matchedUid} member={!!person?.candidateUid} byEmail={!!person?.invitedEmail && !person?.invitedUid} />
+          <StatePill state={state} matched={!!person?.matchedUid} member={!!person?.candidateUid} byEmail={!!person?.invitedEmail && !person?.invitedUid}
+            confirmed={!!(person?.confirmed ?? position.assigneeConfirmed)} />
           {posMgr && (candidatesByPosition[position.id] || []).length > 0 && (
             <button type="button" onClick={() => setOpenShortlist(openShortlist === position.id ? '' : position.id)}
               aria-expanded={openShortlist === position.id}

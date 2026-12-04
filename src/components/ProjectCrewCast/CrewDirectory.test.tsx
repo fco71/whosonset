@@ -38,6 +38,15 @@ describe('CrewDirectory', () => {
     expect(screen.getByText('Yasser')).toBeTruthy();
   });
 
+  it('shows producer-confirmed people by name, without a profile link', () => {
+    render(<MemoryRouter><CrewDirectory entries={[
+      { key: 'c', name: 'Juan Pérez', title: 'Papolo', department: 'Lead', kind: 'cast' as const, confirmed: true, order: 1 }
+    ]} /></MemoryRouter>);
+    expect(screen.getByText('Juan Pérez')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByText('projectCrew.pendingConfirmation')).toBeNull();
+  });
+
   it('never shows a name for a pending role', () => {
     render(<MemoryRouter><CrewDirectory entries={[{ ...entries[2], name: 'Secret' }]} /></MemoryRouter>);
     expect(screen.queryByText('Secret')).toBeNull();

@@ -2318,7 +2318,10 @@
       "declined": "Declined",
       "justJoined": "Just joined",
       "notInvited": "Not invited yet",
-      "invitedByEmail": "Invited by email"
+      "invitedByEmail": "Invited by email",
+      "confirmed": "Confirmed",
+      "confirmedInvited": "Confirmed · invite sent",
+      "confirmedHint": "You confirmed them. They show by name in the public crew, even if they never join the site."
     },
     "fields": {
       "name": "Name",
@@ -2390,7 +2393,8 @@
       "editorToggle": "Editor",
       "editContactShort": "Edit contact details",
       "editRole": "Edit role",
-      "deleteRole": "Delete role"
+      "deleteRole": "Delete role",
+      "confirmedToggle": "Confirmed (booked)"
     },
     "empty": {
       "crew": "No crew positions yet.",
@@ -2557,7 +2561,8 @@
         "on_crew": "On crew",
         "invited": "Waiting to accept",
         "not_invited": "Not invited yet",
-        "open": "Open"
+        "open": "Open",
+        "confirmed": "Confirmed (not on site)"
       }
     },
     "departmentHead": {
@@ -2575,7 +2580,8 @@
       "view": "Crew",
       "manage": "Manage",
       "previewNote": "This is how everyone sees the crew: confirmed people by name, unconfirmed roles as pending."
-    }
+    },
+    "confirmConfirmed": "Mark {{name}} as confirmed? Their name will show in the public crew list even if they never join My Film Jobs."
   },
   "notFoundPage": {
     "title": "Page not found",

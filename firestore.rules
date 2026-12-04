@@ -1392,6 +1392,7 @@ service cloud.firestore {
           optionalString(data, 'phone', 40) &&
           optionalString(data, 'notes', 2000) &&
           optionalString(data, 'candidateUid', 128) &&
+          (!('confirmed' in data) || data.confirmed is bool) &&
           (
             (!('email' in data) || data.email == null || data.email == '')
               ? (!('emailLower' in data) || data.emailLower == null || data.emailLower == '')
@@ -1406,14 +1407,14 @@ service cloud.firestore {
         allow create: if (isThisProjectManager() ||
             (isAnyDepartmentHead() && request.resource.data.get('createdBy', '') == request.auth.uid)) &&
           request.resource.data.keys().hasOnly(
-            ['name', 'email', 'emailLower', 'phone', 'notes', 'candidateUid', 'linkState', 'createdAt', 'updatedAt', 'createdBy']
+            ['name', 'email', 'emailLower', 'phone', 'notes', 'candidateUid', 'confirmed', 'linkState', 'createdAt', 'updatedAt', 'createdBy']
           ) &&
           request.resource.data.linkState == 'unlinked' &&
           validPerson(request.resource.data);
         allow update: if (isThisProjectManager() ||
             (isAnyDepartmentHead() && resource.data.get('createdBy', '') == request.auth.uid)) &&
           request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['name', 'email', 'emailLower', 'phone', 'notes', 'candidateUid', 'updatedAt']) &&
+            .hasOnly(['name', 'email', 'emailLower', 'phone', 'notes', 'candidateUid', 'confirmed', 'updatedAt']) &&
           validPerson(request.resource.data);
         // Linked or invited people are unlinked/withdrawn through callables first.
         allow delete: if (isThisProjectManager() ||

@@ -557,6 +557,7 @@ export const unlinkProjectPerson = onCall({ region: REGION }, async (request) =>
     }
     tx.update(personRef, {
       linkState: "unlinked",
+      confirmed: false,
       linkedUid: del(),
       unlinkedAt: now(),
       updatedAt: now()
@@ -778,7 +779,7 @@ export const onProjectPersonWritten = onDocumentWritten({
   let writes = 0;
   positions.docs.forEach((d) => {
     if (!person) {
-      batch.update(d.ref, { assigneeId: null, assigneeName: null, assigneeState: null, assigneeUid: null });
+      batch.update(d.ref, { assigneeId: null, assigneeName: null, assigneeState: null, assigneeUid: null, assigneeConfirmed: false });
       writes++;
     } else if (!assigneeFieldsEqual({ id: d.id, ...d.data() }, fields)) {
       batch.update(d.ref, { ...fields });

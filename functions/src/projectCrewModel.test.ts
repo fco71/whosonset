@@ -28,10 +28,10 @@ describe('projectCrewModel', () => {
 
   it('only exposes a uid for linked people', () => {
     expect(assigneeFieldsFor({ id: 'p', name: 'Ana', linkState: 'invited', invitedUid: 'u1' }))
-      .toEqual({ assigneeName: 'Ana', assigneeState: 'invited', assigneeUid: null });
+      .toEqual({ assigneeName: 'Ana', assigneeState: 'invited', assigneeUid: null, assigneeConfirmed: false });
     expect(assigneeFieldsFor({ id: 'p', name: 'Ana', linkState: 'linked', linkedUid: 'u1' }))
-      .toEqual({ assigneeName: 'Ana', assigneeState: 'linked', assigneeUid: 'u1' });
-    expect(assigneeFieldsFor(null)).toEqual({ assigneeName: null, assigneeState: null, assigneeUid: null });
+      .toEqual({ assigneeName: 'Ana', assigneeState: 'linked', assigneeUid: 'u1', assigneeConfirmed: false });
+    expect(assigneeFieldsFor(null)).toEqual({ assigneeName: null, assigneeState: null, assigneeUid: null, assigneeConfirmed: false });
   });
 
   it('detects when denormalized assignee fields are already current', () => {
@@ -150,5 +150,19 @@ describe('projectCrewModel', () => {
       .toEqual(['C', 'B', 'A']);
     expect(contactStatusOf({ id: 'x', assigneeId: 'p', assigneeState: 'linked' })).toBe('on_crew');
     expect(contactStatusOf({ id: 'x' })).toBe('open');
+  });
+
+  it('credits producer-confirmed people by name without a profile link', () => {
+    const credits = computeCredits([
+      { id: 'a', kind: 'cast', title: 'Papolo', order: 1, assigneeId: 'p1', assigneeState: 'unlinked', assigneeName: 'Juan Pérez', assigneeConfirmed: true },
+      { id: 'b', kind: 'cast', title: 'Andrés', order: 2, assigneeId: 'p2', assigneeState: 'unlinked', assigneeName: 'Hidden Name' },
+      { id: 'c', kind: 'cast', title: 'Rosa', order: 3, assigneeId: 'p3', assigneeState: 'declined', assigneeName: 'Declined', assigneeConfirmed: true }
+    ]);
+    expect(credits).toEqual([
+      { uid: '', kind: 'cast', department: '', title: 'Papolo', order: 1, name: 'Juan Pérez', confirmed: true },
+      { uid: '', kind: 'cast', department: '', title: 'Andrés', order: 2, pending: true }
+    ]);
+    expect(assigneeFieldsFor({ id: 'p1', name: 'Juan', linkState: 'unlinked', confirmed: true }).assigneeConfirmed).toBe(true);
+    expect(contactStatusOf({ id: 'a', assigneeId: 'p1', assigneeState: 'unlinked', assigneeConfirmed: true })).toBe('confirmed');
   });
 });

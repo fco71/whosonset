@@ -2285,7 +2285,10 @@
       "declined": "Rechazó",
       "justJoined": "Se acaba de unir",
       "notInvited": "Sin invitar",
-      "invitedByEmail": "Invitado por correo"
+      "invitedByEmail": "Invitado por correo",
+      "confirmed": "Confirmado",
+      "confirmedInvited": "Confirmado · invitación enviada",
+      "confirmedHint": "Lo confirmaste tú. Aparece por su nombre en el equipo público, aunque nunca se una al sitio."
     },
     "fields": {
       "name": "Nombre",
@@ -2357,7 +2360,8 @@
       "editorToggle": "Editor",
       "editContactShort": "Editar datos de contacto",
       "editRole": "Editar rol",
-      "deleteRole": "Eliminar rol"
+      "deleteRole": "Eliminar rol",
+      "confirmedToggle": "Confirmado (contratado)"
     },
     "empty": {
       "crew": "Aún no hay cargos de equipo.",
@@ -2524,7 +2528,8 @@
         "on_crew": "En el equipo",
         "invited": "Esperando que acepte",
         "not_invited": "Sin invitar",
-        "open": "Vacante"
+        "open": "Vacante",
+        "confirmed": "Confirmado (sin cuenta)"
       }
     },
     "departmentHead": {
@@ -2542,7 +2547,8 @@
       "view": "Equipo",
       "manage": "Gestionar",
       "previewNote": "Así ven todos el equipo: personas confirmadas por nombre y roles sin confirmar como pendientes."
-    }
+    },
+    "confirmConfirmed": "¿Marcar a {{name}} como confirmado? Su nombre aparecerá en la lista pública del equipo aunque nunca se una a My Film Jobs."
   },
   "notFoundPage": {
     "title": "Página no encontrada",

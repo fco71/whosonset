@@ -832,6 +832,14 @@ describe('project crew and cast (people / positions / invites)', () => {
     await assertFails(updateDoc(doc(head, 'Projects', 'film'), { projectName: 'Mine now' }));
   });
 
+  it('lets managers mark a person confirmed (boolean only), not crew', async () => {
+    await seedProject({ editorIds: ['editor1'], crewMemberIds: ['crew1', 'editor1'] });
+    await assertSucceeds(updateDoc(doc(fsFor('owner'), 'Projects', 'film', 'people', 'p-placeholder'), { confirmed: true }));
+    await assertSucceeds(updateDoc(doc(fsFor('editor1'), 'Projects', 'film', 'people', 'p-placeholder'), { confirmed: false }));
+    await assertFails(updateDoc(doc(fsFor('owner'), 'Projects', 'film', 'people', 'p-placeholder'), { confirmed: 'yes' }));
+    await assertFails(updateDoc(doc(fsFor('crew1'), 'Projects', 'film', 'people', 'p-placeholder'), { confirmed: true }));
+  });
+
   it('lets a cast head manage cast but not crew', async () => {
     await seedProject({ crewMemberIds: ['crew1', 'head2'], departmentHeads: { head2: ['__cast'] } });
     const head = fsFor('head2');
