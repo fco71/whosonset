@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { db } from '../firebase';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { PhotoConflictMonitor } from '../utilities/photoConflictMonitor';
+import { avatarStyle, isRealPhoto } from '../utilities/avatarColor';
 
 interface PublicCrewProfile {
   uid: string;
@@ -176,15 +177,15 @@ const PublicCrewPage: React.FC = () => {
               <div key={profile.uid} className="bg-white rounded-xl shadow-sm p-6 hover:shadow-md transition-shadow">
                 {/* Profile Header */}
                 <div className="flex items-start gap-4 mb-4">
-                  {profile.photoURL ? (
+                  {isRealPhoto(profile.photoURL) ? (
                     <img
                       src={profile.photoURL}
                       alt={profile.displayName}
                       className="w-16 h-16 rounded-full object-cover"
                     />
                   ) : (
-                    <div className="w-16 h-16 rounded-full bg-gradient-to-br from-gray-200 to-gray-300 flex items-center justify-center">
-                      <span className="text-xl text-gray-500 font-light">
+                    <div className="w-16 h-16 rounded-full flex items-center justify-center shadow-sm" style={avatarStyle(profile.displayName)}>
+                      <span className="text-xl font-medium">
                         {profile.displayName.charAt(0).toUpperCase()}
                       </span>
                     </div>

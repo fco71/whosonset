@@ -6,6 +6,7 @@ import { db } from '../../firebase';
 import { imageErrorFallback } from '../../utilities/imageErrorFallback';
 import { useTranslation } from 'react-i18next';
 import './ChatInterface.scss';
+import { avatarStyle } from '../../utilities/avatarColor';
 
 interface ChatInterfaceProps {
   currentUserId: string;
@@ -809,7 +810,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
                             onError={imageErrorFallback}
                           />
                         ) : (
-                          <div className="avatar-placeholder">
+                          <div className="avatar-placeholder" style={avatarStyle(user.name)}>
                             {user.name.charAt(0).toUpperCase()}
                           </div>
                         )}
@@ -879,7 +880,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
                           onError={imageErrorFallback}
                         />
                       ) : (
-                        <div className="avatar-placeholder">
+                        <div className="avatar-placeholder" style={avatarStyle(conversation.userName)}>
                           {conversation.userName.charAt(0).toUpperCase()}
                         </div>
                       )}
@@ -926,7 +927,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
                       onError={imageErrorFallback}
                     />
                   ) : (
-                    <div className="avatar-placeholder">
+                    <div className="avatar-placeholder" style={avatarStyle(selectedUser ? getUserInfo(selectedUser)?.userName : '')}>
                       {selectedUser ? getUserInfo(selectedUser)?.userName?.charAt(0).toUpperCase() : ''}
                     </div>
                   )}

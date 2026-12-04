@@ -12,6 +12,7 @@ import { useAuthState } from 'react-firebase-hooks/auth';
 import { Bookmark, BookmarkCheck } from 'lucide-react';
 import CrewViewSwitcher, { CrewViewMode } from '../components/CrewViewSwitcher';
 import CrewBannerCard from '../components/CrewBannerCard';
+import { avatarStyle, isRealPhoto } from '../utilities/avatarColor';
 
 interface JobDepartment {
   name: string;
@@ -1075,15 +1076,15 @@ const CrewProfileCard: React.FC<{
       )}
 
       <div className="flex items-start gap-6 mb-6">
-        {profile.profileImageUrl ? (
+        {isRealPhoto(profile.profileImageUrl) ? (
           <img
             src={profile.profileImageUrl}
             alt={profile.name}
             className="w-20 h-20 rounded-full object-cover transition-transform duration-300 group-hover:scale-110"
           />
         ) : (
-          <div className="w-20 h-20 rounded-full bg-gradient-to-br from-gray-200 to-gray-300 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
-            <span className="text-2xl text-gray-500 font-light">
+          <div className="w-20 h-20 rounded-full flex items-center justify-center shadow-sm transition-transform duration-300 group-hover:scale-110" style={avatarStyle(profile.name)}>
+            <span className="text-2xl font-medium">
               {profile.name.charAt(0).toUpperCase()}
             </span>
           </div>

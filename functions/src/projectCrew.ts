@@ -227,7 +227,7 @@ async function sendInviteEmail(input: {
       message: input.message,
       hasMessage: !!input.message,
       email: input.to,
-      projectUrl: `${SITE_URL}/projects/${encodeURIComponent(input.projectId)}`,
+      projectUrl: `${SITE_URL}/projects/${encodeURIComponent(input.projectId)}?invite=accept`,
       registerUrl: `${SITE_URL}/register?invite=${encodeURIComponent(input.projectId)}`
     }
   });
@@ -417,6 +417,22 @@ export const respondToProjectInvite = onCall({ region: REGION }, async (request)
   const ownerId = str(project.data.owner_uid);
   const name = await displayNameFor(callerId, "A crew member");
   const projectName = str(project.data.projectName) || "your project";
+  if (promoteToEditor) {
+    // Tell the new editor too (also emails them: emailProjectEditorGranted in index.ts).
+    const ownerName = await displayNameFor(ownerId, "The producer");
+    await notify({
+      userId: callerId,
+      type: "project_editor_granted",
+      title: "You can now edit a project",
+      body: `${ownerName} made you an editor of ${projectName}: you can manage its crew and cast and edit its details.`,
+      titleKey: "projectCrew.notifications.editor.title",
+      bodyKey: "projectCrew.notifications.editor.body",
+      i18nParams: { owner: ownerName, project: projectName },
+      projectId,
+      senderId: ownerId,
+      senderName: ownerName
+    });
+  }
   await notify({
     userId: ownerId,
     type: accept ? "project_crew_invite_accepted" : "project_crew_invite_declined",

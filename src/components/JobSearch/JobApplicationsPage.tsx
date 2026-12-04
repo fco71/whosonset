@@ -7,6 +7,7 @@ import { JobApplicationService } from '../../services/jobApplicationService';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'react-hot-toast';
 import { Avatar, AvatarImage, AvatarFallback } from '../ui/Avatar';
+import { avatarStyle } from '../../utilities/avatarColor';
 
 const JobApplicationsPage: React.FC = () => {
   const { jobId } = useParams<{ jobId: string }>();
@@ -286,7 +287,7 @@ const JobApplicationsPage: React.FC = () => {
                             src={applicantProfiles[application.applicantId]?.profileImageUrl || '/bust-avatar.svg'} 
                             alt={applicantProfiles[application.applicantId]?.name || 'Applicant'} 
                           />
-                          <AvatarFallback className="bg-blue-100 text-blue-600 text-sm">
+                          <AvatarFallback className="text-sm font-medium" style={avatarStyle(applicantProfiles[application.applicantId]?.name)}>
                             {applicantProfiles[application.applicantId]?.name?.charAt(0) || 'A'}
                           </AvatarFallback>
                         </Avatar>

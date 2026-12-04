@@ -1,13 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Mail, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { errorMessage, ProjectInvite, respondToInvite, subscribeMyInvites } from '../../services/projectCrewCastService';
+import { clearInviteIntent, getInviteIntent } from '../../utilities/inviteIntent';
 
 // Shown on every page while the signed-in (verified) user has a pending crew invite, so an
 // invite sent before they had an account leads straight to "Accept" right after sign-up.
 // "Later" hides an invite for this browser session; it comes back on the next visit.
+// If the person got here by clicking that project's invite link (inviteIntent), the click
+// was their acceptance: the invite is accepted for them as soon as their email is verified.
 
 const LATER_KEY = 'mfj.invitePrompt.later';
 
@@ -32,6 +36,25 @@ const PendingInvitePrompt: React.FC = () => {
   const [later, setLater] = useState<string[]>(readLater);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const autoTried = useRef(new Set<string>());
+
+  // Clicked invite link → accept it without a second click.
+  useEffect(() => {
+    const intent = getInviteIntent();
+    if (!intent) return;
+    const invite = invites.find(i => i.projectId === intent);
+    if (!invite || autoTried.current.has(invite.id)) return;
+    autoTried.current.add(invite.id);
+    clearInviteIntent();
+    setBusy(true);
+    respondToInvite(invite.projectId, invite.personId, true)
+      .then(() => {
+        toast.success(t('projectCrew.invitePrompt.joined', { project: invite.projectName }));
+        navigate(`/projects/${invite.projectId}`);
+      })
+      .catch(err => setError(errorMessage(err, t('projectCrew.errors.respondFailed'))))
+      .finally(() => setBusy(false));
+  }, [invites, navigate, t]);
 
   useEffect(() => {
     if (!uid || !verified) { setInvites([]); return; }

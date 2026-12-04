@@ -43,6 +43,7 @@ import { fetchCrewProfilesByIds, searchCrewProfiles } from './crewSearch';
 import UserAutocomplete, { UserAutocompleteOption } from './UserAutocomplete';
 import './CollaborationHub.scss';
 import './WorkspaceDetailPage.scss';
+import { avatarStyle } from '../../utilities/avatarColor';
 
 // A teacher's PRIVATE class page (/collaboration/class/:classId): the class's groups
 // with review stats, a student roster (derived from group members + manual entries)
@@ -1148,7 +1149,7 @@ const ClassDetailPage: React.FC = () => {
                         onChange={() => handleToggleStudent(entry.key)}
                         aria-label={t('collaboration.classes.tickStudent', { name: entry.name })}
                       />
-                      <span className="member-avatar">
+                      <span className="member-avatar" style={entry.avatar ? undefined : avatarStyle(entry.name)}>
                         {entry.avatar ? <img src={entry.avatar} alt="" /> : (entry.name || '?').charAt(0).toUpperCase()}
                       </span>
                       <span className="member-name">{entry.name}</span>
@@ -1235,7 +1236,7 @@ const ClassDetailPage: React.FC = () => {
                 </div>
                 {excludedRoster.map(entry => (
                   <div className="member-row" key={`excluded-${entry.key}`} style={{ opacity: 0.7 }}>
-                    <span className="member-avatar">
+                    <span className="member-avatar" style={entry.avatar ? undefined : avatarStyle(entry.name)}>
                       {entry.avatar ? <img src={entry.avatar} alt="" /> : (entry.name || '?').charAt(0).toUpperCase()}
                     </span>
                     <span className="member-name" style={{ textDecoration: 'line-through' }}>{entry.name}</span>

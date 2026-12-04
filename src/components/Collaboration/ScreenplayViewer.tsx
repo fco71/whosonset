@@ -26,6 +26,7 @@ import {
   canModerateScreenplayElement,
   canResolveScreenplayElement
 } from '../../utilities/screenplayElementPermissions';
+import { avatarStyle } from '../../utilities/avatarColor';
 
 const debugLog = (...args: unknown[]) => {
   if (process.env.NODE_ENV !== 'production') {
@@ -882,7 +883,7 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
               {c.avatar ? (
                 <img src={c.avatar} alt="" style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }} />
               ) : (
-                <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#e2e8f0', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700 }}>
+                <div style={{ width: 22, height: 22, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, ...avatarStyle(c.name) }}>
                   {(c.name || '?').charAt(0).toUpperCase()}
                 </div>
               )}
@@ -2713,7 +2714,7 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
                       {uniqueCollaborators.map(user => (
                         <div key={user.id} className="collaborator-item">
                           <div className="collaborator-avatar">
-                            {user.avatar ? <img src={user.avatar} alt={user.name} /> : <div className="avatar-placeholder">{user.name?.charAt(0).toUpperCase() || '?'}</div>}
+                            {user.avatar ? <img src={user.avatar} alt={user.name} /> : <div className="avatar-placeholder" style={avatarStyle(user.name)}>{user.name?.charAt(0).toUpperCase() || '?'}</div>}
                           </div>
                           <div className="collaborator-info">
                             <span className="collaborator-name">{user.name || 'Unknown'}</span>
@@ -2897,7 +2898,7 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
                               {annotation.userAvatar ? (
                                 <img src={annotation.userAvatar} alt={annotation.userName} />
                               ) : (
-                                <div className="avatar-placeholder">{annotation.userName.charAt(0)}</div>
+                                <div className="avatar-placeholder" style={avatarStyle(annotation.userName)}>{annotation.userName.charAt(0)}</div>
                               )}
                               <span>{annotation.userName}</span>
                               {annotation.supervisorAtAuthorTime && (
@@ -2940,7 +2941,7 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
                                     {reply.userAvatar ? (
                                       <img src={reply.userAvatar} alt={reply.userName} className="reply-avatar compact" />
                                     ) : (
-                                      <div className="avatar-placeholder compact">{reply.userName.charAt(0)}</div>
+                                      <div className="avatar-placeholder compact" style={avatarStyle(reply.userName)}>{reply.userName.charAt(0)}</div>
                                     )}
                                     <span className="reply-author compact">{reply.userName}</span>
                                     {reply.supervisorAtAuthorTime && (
@@ -3123,7 +3124,7 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
                               {tag.userAvatar ? (
                                 <img src={tag.userAvatar} alt={tag.userName} />
                               ) : (
-                                <div className="avatar-placeholder">{tag.userName.charAt(0)}</div>
+                                <div className="avatar-placeholder" style={avatarStyle(tag.userName)}>{tag.userName.charAt(0)}</div>
                               )}
                               <span>{tag.userName}</span>
                               {tag.supervisorAtAuthorTime && (
@@ -3536,7 +3537,7 @@ const ScreenplayViewer: React.FC<ScreenplayViewerProps> = ({ screenplay, project
                           {user.avatar ? (
                             <img src={user.avatar} alt={user.name} />
                           ) : (
-                            <div className="avatar-placeholder">
+                            <div className="avatar-placeholder" style={avatarStyle(user.name)}>
                               {user.name?.charAt(0).toUpperCase() || '?'}
                             </div>
                           )}

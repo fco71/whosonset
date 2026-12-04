@@ -8,8 +8,7 @@ import {
   where, 
   orderBy,
   DocumentData,
-  getDoc,
-  limit
+  getDoc
 } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 
@@ -116,16 +115,7 @@ export class FavoritesService {
     try {
       debugLog('[FavoritesService] Querying favorites collection...');
       
-      // Test if we can access the collection at all
-      try {
-        const testQuery = query(collection(db, this.COLLECTION_NAME), limit(1));
-        const testSnapshot = await getDocs(testQuery);
-        debugLog('[FavoritesService] Can access favorites collection, test query returned:', testSnapshot.docs.length, 'documents');
-      } catch (testError) {
-        console.error('[FavoritesService] Cannot access favorites collection:', testError);
-        return [];
-      }
-      
+      // Only this user's favorites: the rules refuse any read that isn't filtered by userId.
       const favoritesQuery = query(
         collection(db, this.COLLECTION_NAME),
         where('userId', '==', user.uid),

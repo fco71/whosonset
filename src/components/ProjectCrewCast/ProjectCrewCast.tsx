@@ -44,6 +44,7 @@ import {
   langOf,
   POSITION_CATALOG,
 } from './positionCatalog';
+import { avatarStyle } from '../../utilities/avatarColor';
 
 // Crew and cast for a project. Three views:
 //  - owner: people + positions, assign placeholders, invite/withdraw/remove
@@ -80,7 +81,7 @@ export const CrewAvatar: React.FC<{ name?: string | null; state: DisplayState; p
   }
   if (state === 'linked') {
     return (
-      <div className={`${base} bg-blue-100 text-blue-800`} aria-hidden="true">
+      <div className={base} style={photo ? undefined : avatarStyle(name)} aria-hidden="true">
         {photo ? <img src={photo} alt="" className="w-10 h-10 rounded-full object-cover" /> : initialsOf(name || '')}
         <span className="absolute -right-0.5 -bottom-0.5 w-3 h-3 rounded-full bg-green-500 border-2 border-white" />
       </div>

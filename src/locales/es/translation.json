@@ -209,7 +209,7 @@
     "register": {
       "inviteTitle": "Te invitaron a unirte al equipo de {{project}}",
       "inviteTitleGeneric": "Te invitaron a unirte al equipo de una película",
-      "inviteHint": "Crea tu cuenta con el correo al que te llegó la invitación. Justo después de registrarte puedes aceptar y unirte al equipo.",
+      "inviteHint": "Crea tu cuenta con el correo al que te llegó la invitación. En cuanto verifiques tu correo, te unirás al equipo.",
       "title": "Crea tu cuenta",
       "subtitle": "Únete a My Film Jobs para conectar con la industria cinematográfica",
       "personalInfo": "Información Personal",
@@ -2319,6 +2319,7 @@
       "accept": "Aceptar y abrir el proyecto",
       "decline": "Rechazar",
       "later": "Más tarde",
+      "joined": "Te uniste al equipo de {{project}}",
       "more": "Tienes {{count}} invitaciones más esperando."
     },
     "confirmRemove": "¿Quitar a {{name}} del equipo? Seguirá en la lista, sin vínculo a una cuenta.",

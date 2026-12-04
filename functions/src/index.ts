@@ -13,6 +13,7 @@ import Parser from "rss-parser";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { EmailService } from "./emailService";
 import { buildWorkspaceInviteEmailTemplate, WORKSPACE_INVITE_URL, workspaceInviteRoleLabels } from "./workspaceInviteEmail";
+import { buildProjectEditorEmailTemplate, SITE_URL_FOR_EDITOR_EMAIL } from "./projectEditorEmail";
 
 // Admin cascade for a departing user's collaboration footprint (callable from the client
 // during account deletion). Defined in its own module; re-exported so Firebase deploys it.
@@ -2233,6 +2234,61 @@ export const notifyWorkspaceInvitationCreated = onDocumentCreated({
     }
   } catch (error) {
     console.error('[notifyWorkspaceInvitationCreated] Error:', error);
+  }
+});
+
+// Email new project editors (in-app notification "project_editor_granted" is written by
+// functions/src/projectCrew.ts). Same guards as other emails: the recipient's 'projects'
+// preference and one email per person per project every 12 hours.
+export const emailProjectEditorGranted = onDocumentCreated({
+  document: 'notifications/{notificationId}',
+  region: 'us-central1',
+  secrets: [smtpUser, smtpPass, emailFrom]
+}, async (event) => {
+  try {
+    const data = event.data?.data();
+    if (!data || data.type !== 'project_editor_granted') return;
+    const userId = typeof data.userId === 'string' ? data.userId : '';
+    const projectId = typeof data.relatedId === 'string' ? data.relatedId : '';
+    if (!userId || !projectId) return;
+    const params = (data.i18nParams && typeof data.i18nParams === 'object') ? data.i18nParams : {};
+    const oneLine = (value: unknown, fallback: string) =>
+      (typeof value === 'string' && value.trim() ? value : fallback).replace(/\s+/g, ' ').trim().slice(0, 120);
+
+    const recipientData = await getUserData(userId);
+    let recipientEmail = typeof recipientData?.email === 'string' ? recipientData.email : '';
+    if (!recipientEmail) {
+      recipientEmail = (await admin.auth().getUser(userId).catch(() => null))?.email || '';
+    }
+    if (!recipientEmail) {
+      console.log(`[emailProjectEditorGranted] No email for: ${userId}`);
+      return;
+    }
+    if (!emailCategoryEnabled(recipientData, 'projects')) {
+      console.log(`[emailProjectEditorGranted] Project emails disabled for: ${userId}`);
+      return;
+    }
+    const cooldownKey = `projeditor_${userId}_${projectId}`;
+    if (await emailCooldownActive(cooldownKey, TWELVE_HOURS_MS)) {
+      console.log(`[emailProjectEditorGranted] Within cooldown: ${userId}/${projectId}`);
+      return;
+    }
+    process.env.SMTP_USER = smtpUser.value();
+    process.env.SMTP_PASS = smtpPass.value();
+    process.env.EMAIL_FROM = emailFrom.value();
+    const sent = await EmailService.sendEmail({
+      to: recipientEmail,
+      template: buildProjectEditorEmailTemplate(),
+      data: {
+        owner: oneLine(params.owner, 'The producer'),
+        project: oneLine(params.project, 'a project'),
+        projectUrl: `${SITE_URL_FOR_EDITOR_EMAIL}/projects/${encodeURIComponent(projectId)}`
+      }
+    });
+    console.log(`[emailProjectEditorGranted] Email ${sent ? 'sent' : 'FAILED'} for: ${userId}/${projectId}`);
+    if (!sent) await db.collection('emailThrottle').doc(cooldownKey).delete().catch(() => undefined);
+  } catch (error) {
+    console.error('[emailProjectEditorGranted] Error:', error);
   }
 });
 

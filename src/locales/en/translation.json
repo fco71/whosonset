@@ -212,7 +212,7 @@
     "register": {
       "inviteTitle": "You're invited to join the crew of {{project}}",
       "inviteTitleGeneric": "You're invited to join a film crew",
-      "inviteHint": "Create your account with the email address the invite was sent to. Right after you sign up you can accept and join the crew.",
+      "inviteHint": "Create your account with the email address the invite was sent to. As soon as your email is verified, you'll join the crew.",
       "title": "Create your account",
       "subtitle": "Join My Film Jobs to connect with the film industry",
       "personalInfo": "Personal Information",
@@ -2352,6 +2352,7 @@
       "accept": "Accept and open project",
       "decline": "Decline",
       "later": "Later",
+      "joined": "You joined the crew of {{project}}",
       "more": "You have {{count}} more invites waiting."
     },
     "confirmRemove": "Remove {{name}} from the crew? They keep their place on the list as someone not linked to an account.",

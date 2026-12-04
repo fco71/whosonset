@@ -19,6 +19,7 @@ import { db, doc, setDoc, serverTimestamp } from './firebase';
 import Navigation from './components/Navigation';
 import Footer from './components/Footer';
 import { lazyWithReload } from './utilities/staleChunk';
+import { captureInviteIntent } from './utilities/inviteIntent';
 
 // Crew invites waiting for the signed-in user (loaded only when someone is signed in).
 const PendingInvitePrompt = lazyWithReload(() => import('./components/ProjectCrewCast/PendingInvitePrompt'));
@@ -49,6 +50,11 @@ function AppContent() {
   const { currentUser, logout, requiresEmailVerification } = useAuth();
   const { i18n } = useTranslation();
   const location = useLocation();
+
+  // Remember a clicked crew-invite link so the invite is accepted after sign-up/sign-in.
+  useEffect(() => {
+    captureInviteIntent(location.pathname, location.search);
+  }, [location.pathname, location.search]);
   
   useEffect(() => {
     const params = new URLSearchParams(location.search);

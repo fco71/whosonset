@@ -55,6 +55,7 @@ import UserAutocomplete, { UserAutocompleteOption } from './UserAutocomplete';
 import { searchCrewProfiles } from './crewSearch';
 import './CollaborationHub.scss';
 import './WorkspaceDetailPage.scss';
+import { avatarStyle } from '../../utilities/avatarColor';
 
 // A single group's home page (/collaboration/:workspaceId): the group's screenplays,
 // members, and activity in one place. The hub (/collaboration) lists the groups and
@@ -1399,7 +1400,7 @@ const WorkspaceDetailPage: React.FC = () => {
             ) : (
               memberProfiles.map(member => (
                 <div className="member-row" key={member.id}>
-                  <span className="member-avatar">
+                  <span className="member-avatar" style={member.avatar ? undefined : avatarStyle(member.name)}>
                     {member.avatar
                       ? <img src={member.avatar} alt="" />
                       : (member.name || '?').charAt(0).toUpperCase()}
@@ -1445,7 +1446,7 @@ const WorkspaceDetailPage: React.FC = () => {
               <p style={{ color: '#64748b', fontSize: '0.85em', margin: '0 0 10px' }}>{t('collaboration.groupPage.pendingInvitesHint')}</p>
               {pendingInvites.map(invite => (
                 <div className="member-row" key={invite.id}>
-                  <span className="member-avatar" aria-hidden="true">{(invite.inviteeName || '?').charAt(0).toUpperCase()}</span>
+                  <span className="member-avatar" aria-hidden="true" style={avatarStyle(invite.inviteeName)}>{(invite.inviteeName || '?').charAt(0).toUpperCase()}</span>
                   <span className="member-name" title={invite.inviteeEmail || invite.inviteeName}>{invite.inviteeName}</span>
                   <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
                     <span className={`member-role ${invite.role}`} style={{ marginLeft: 0 }}>
@@ -1468,7 +1469,7 @@ const WorkspaceDetailPage: React.FC = () => {
               <p style={{ color: '#64748b', fontSize: '0.85em', margin: '0 0 10px' }}>{t('collaboration.joinRequests.ownerHint')}</p>
               {pendingJoinRequests.map(request => (
                 <div className="member-row" key={request.id}>
-                  <span className="member-avatar" aria-hidden="true">{(request.requesterName || '?').charAt(0).toUpperCase()}</span>
+                  <span className="member-avatar" aria-hidden="true" style={avatarStyle(request.requesterName)}>{(request.requesterName || '?').charAt(0).toUpperCase()}</span>
                   <span className="member-name" title={request.requesterEmail || request.requesterName}>
                     {request.requesterName || request.requesterEmail || 'Student'}
                     {request.message ? (
